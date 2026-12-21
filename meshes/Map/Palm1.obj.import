@@ -1,20 +1,25 @@
 [remap]
 
 importer="wavefront_obj"
+importer_version=1
 type="Mesh"
-path="res://.import/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh"
+uid="uid://6qfl3pt0qjcu"
+path="res://.godot/imported/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh"
 
 [deps]
 
-files=[ "res://.import/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh" ]
+files=["res://.godot/imported/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh"]
 
 source_file="res://meshes/Map/Palm1.obj"
-dest_files=[ "res://.import/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh", "res://.import/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh" ]
+dest_files=["res://.godot/imported/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh", "res://.godot/imported/Palm1.obj-386e40d21b590262556b102e76efa1ed.mesh"]
 
 [params]
 
 generate_tangents=true
-scale_mesh=Vector3( 1, 1, 1 )
-offset_mesh=Vector3( 0, 0, 0 )
-octahedral_compression=true
-optimize_mesh_flags=4286
+generate_lods=true
+generate_shadow_mesh=true
+generate_lightmap_uv2=false
+generate_lightmap_uv2_texel_size=0.2
+scale_mesh=Vector3(1, 1, 1)
+offset_mesh=Vector3(0, 0, 0)
+force_disable_mesh_compression=false

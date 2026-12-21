@@ -1,6 +1,5 @@
 # Blender v2.83.0 OBJ File: 'PlayaModel.blend'
 # www.blender.org
-mtllib PlayaModel2.mtl
 o Torus
 v 0.000668 0.445543 -0.328065
 v -0.232890 0.501641 -0.157757

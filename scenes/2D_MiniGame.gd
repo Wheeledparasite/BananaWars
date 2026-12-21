@@ -1,47 +1,28 @@
 extends Node2D
 
+func _ready() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var layer := CanvasLayer.new()
+	add_child(layer)
+	var hint := Label.new()
+	hint.text = "A / D   Move      SPACE   Jump      W   Enter door      ESC   Main menu"
+	hint.position = Vector2(20, 12)
+	hint.add_theme_constant_override("outline_size", 6)
+	layer.add_child(hint)
 
-# Declare member variables here. Examples:
-# var a = 2
-# var b = "text"
-
-
-# Called when the node enters the scene tree for the first time.
-func _ready():
-	pass # Replace with function body.
-
-
-# Called every frame. 'delta' is the elapsed time since the previous frame.
-#func _process(delta):
-#	pass
-
-func _input(event):
-	# Detect event based on Input Map value
-	if event.is_action_pressed("move_forward"):
-		print("Attempt to open door")
-		var bodies = $Door1.get_overlapping_bodies()
-		for body in bodies:
-			if body == $BananaPlayer2D:
-				# 3D portal
-				print("3d Portal")
-				$BananaPlayer2D.set_can_move(false) # stop player from moving while door is opening
-				$Door1/AnimatedSprite.play("open")
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		get_tree().change_scene_to_file("res://scenes/Main.tscn")
+	elif event.is_action_pressed("move_forward") and $BananaPlayer2D.can_move:
+		for door in [$Door1, $Door2]:
+			if door.overlaps_body($BananaPlayer2D):
+				$BananaPlayer2D.can_move = false
+				door.get_node("AnimatedSprite2D").play("open")
 				$AudioStreamPlayer.play()
-				yield(get_tree().create_timer(1.5), "timeout")
-				$BananaPlayer2D/AnimatedSprite.visible = false
-				$Door1/AnimatedSprite.play("close")
-				yield(get_tree().create_timer(1), "timeout")
-				get_tree().change_scene("res://scenes/Main.tscn")
-		bodies = $Door2.get_overlapping_bodies()
-		for body in bodies:
-			if body == $BananaPlayer2D:
-				# 2D portal
-				print("2d Portal")
-				$BananaPlayer2D.set_can_move(false) # stop player from moving while door is opening
-				$Door2/AnimatedSprite.play("open")
-				$AudioStreamPlayer.play()
-				yield(get_tree().create_timer(1.5), "timeout")
-				$BananaPlayer2D/AnimatedSprite.visible = false
-				$Door2/AnimatedSprite.play("close")
-				yield(get_tree().create_timer(1), "timeout")
-				get_tree().change_scene("res://scenes/2DTanx/2DTanx.tscn")
+				await get_tree().create_timer(1.5).timeout
+				$BananaPlayer2D.hide()
+				door.get_node("AnimatedSprite2D").play("close")
+				await get_tree().create_timer(1).timeout
+				var dest := "Main.tscn" if door == $Door1 else "2DTanx/2DTanx.tscn"
+				get_tree().change_scene_to_file("res://scenes/" + dest)
+				return

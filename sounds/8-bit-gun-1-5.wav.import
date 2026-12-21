@@ -1,13 +1,14 @@
 [remap]
 
 importer="wav"
-type="AudioStreamSample"
-path="res://.import/8-bit-gun-1-5.wav-dc63c2fe5489fbddeda30c4ff2833907.sample"
+type="AudioStreamWAV"
+uid="uid://cumgl1h02l46x"
+path="res://.godot/imported/8-bit-gun-1-5.wav-dc63c2fe5489fbddeda30c4ff2833907.sample"
 
 [deps]
 
 source_file="res://sounds/8-bit-gun-1-5.wav"
-dest_files=[ "res://.import/8-bit-gun-1-5.wav-dc63c2fe5489fbddeda30c4ff2833907.sample" ]
+dest_files=["res://.godot/imported/8-bit-gun-1-5.wav-dc63c2fe5489fbddeda30c4ff2833907.sample"]
 
 [params]
 
@@ -17,5 +18,7 @@ force/max_rate=false
 force/max_rate_hz=44100
 edit/trim=false
 edit/normalize=false
-edit/loop=false
+edit/loop_mode=0
+edit/loop_begin=0
+edit/loop_end=-1
 compress/mode=0

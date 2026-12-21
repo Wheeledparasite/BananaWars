@@ -1,6 +1,5 @@
 # Blender v2.83.0 OBJ File: 'BananaPlayer.blend'
 # www.blender.org
-mtllib BananaPlayer.mtl
 o Torus.001
 v 0.113166 1.080820 -0.171252
 v 0.113166 1.083362 -0.180323

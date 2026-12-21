@@ -1,10 +1,6 @@
-extends RigidBody
+extends RigidBody3D
 
-signal apply_force(angle, force)
+signal struck(offset: Vector3, force: Vector3)
 
-var _element : int = Global.Element.Steel
-
-func _on_apply_force(angle : Vector3, force : Vector3) -> void:
-	#self.apply_torque_impulse(force * angle)
-	self.apply_impulse(angle, force)
-	self.apply_central_impulse(force)
+func _on_apply_force(offset: Vector3, force: Vector3) -> void:
+	apply_impulse(force, offset)
