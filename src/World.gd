@@ -183,10 +183,10 @@ func victory_camera(dt: float) -> void:
 	var goal: Vector3 = at+Vector3(sin(turn+PI),.22,cos(turn+PI))*(5.2-.6*smoothstep(0,3,victory))
 	var hit: Dictionary = f.ray(at,goal,4)
 	if hit: goal = hit.position+hit.normal*.3
-	cam.global_position=cam.global_position.lerp(goal,1.0-exp(-dt*5.0)) if victory<1.2 else goal
 	# The scoreboard takes the left half, so the winner dances on the right.
-	cam.look_at(at)
-	cam.global_position-=cam.global_basis.x*1.5*smoothstep(0,.8,victory)
+	var aside: Vector3 = (at-goal).cross(Vector3.UP).normalized()*1.7
+	cam.global_position=cam.global_position.lerp(goal-aside,1.0-exp(-dt*5.0)) if victory<1.2 else goal-aside
+	cam.look_at(at-aside*smoothstep(0,.8,victory))
 	cam.fov=lerpf(cam.fov,50.0,1.0-exp(-dt*5.0))
 
 func sync_names() -> void:

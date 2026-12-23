@@ -546,8 +546,8 @@ func gameplay() -> void:
 	callouts()
 	if not player.alive():
 		var fell: bool = player.killer==game.pier.fall_word
-		loud(game.pier.fall_word+"!" if fell else "PEELED BY "+player.killer,mid.x,tall*.68,46,GOLD,.5,12)
-		bar(mid.x-110,tall*.68+40,220,8,1.0-player.respawn_time/2.0,PINK)
+		loud(game.pier.fall_word+"!" if fell else "PEELED BY "+player.killer,mid.x,tall*.79,46,GOLD,.5,12)
+		bar(mid.x-110,tall*.79+40,220,8,1.0-player.respawn_time/2.0,PINK)
 		return
 	minimap()
 	peel_card(stage)

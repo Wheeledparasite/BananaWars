@@ -35,6 +35,7 @@ func build() -> void:
 func reset() -> void:
 	for hole in holes: hole.node.queue_free()
 	holes.clear()
+	for wave in waves: wave.node.queue_free()
 	waves.clear()
 	for orb in orbs:
 		orb.wait=0
@@ -126,12 +127,54 @@ func render(dt:float) -> void:
 		wave.time+=dt
 		var far:float=wave.time*23.0
 		var wide:=2.0+far*.28
+		var lift:=PackedFloat32Array()
+		var front:Vector3=wave.from+wave.way*far
+		var across:Vector3=wave.way.cross(Vector3.UP)
 		for i in 5:
-			var side:float=randf_range(-1,1)*wide
-			var at:Vector3=wave.from+wave.way*far+wave.way.cross(Vector3.UP)*side
-			at.y=surface(at,wave)
-			game.vfx.emit(at,wave.way*11.0+Vector3.UP*randf_range(4,9),wave.tint.lightened(randf()*.4),randf_range(.5,1.0),randf_range(.4,.7),{"fall":17.0,"end":.1,"floor":at.y-.1})
-		if wave.time>1.15: waves.erase(wave)
+			var foot:float=surface(front+across*wide*(i*.5-1.0),wave)
+			if i==0: front.y=foot
+			lift.append(foot-front.y)
+			var side:float=clampf(i*.5-1.0+randf_range(-.25,.25),-1,1)*wide
+			var at:=Vector3(front.x+across.x*side,foot+randf_range(.4,2.2)*(1.0-absf(side)/wide),front.z+across.z*side)
+			game.vfx.emit(at,wave.way*11.0+Vector3.UP*randf_range(4,9),wave.tint.lightened(randf()*.4),randf_range(.5,1.0),randf_range(.4,.7),{"fall":17.0,"end":.1,"floor":foot-.1})
+		wave.node.position=front
+		var paint:ShaderMaterial=wave.node.material_override
+		paint.set_shader_parameter("lift",lift)
+		paint.set_shader_parameter("wide",wide)
+		paint.set_shader_parameter("height",2.7*smoothstep(0.0,.16,wave.time)*(1.0-smoothstep(.95,1.15,wave.time)))
+		if wave.time>1.15:
+			waves.erase(wave)
+			wave.node.queue_free()
+
+## The curl shared by every tsunami: up the back, over the lip and down inside.
+static var curl:ArrayMesh
+func breaker(way:Vector3,tint:Color) -> MeshInstance3D:
+	if curl==null:
+		var side:=PackedVector2Array([Vector2(1.5,0),Vector2(1.05,.16),Vector2(.68,.42),Vector2(.36,.72),Vector2(.02,.94),Vector2(-.34,1.0),Vector2(-.62,.9),Vector2(-.74,.72),Vector2(-.6,.66),Vector2(-.36,.72),Vector2(-.14,.6),Vector2(-.06,.34),Vector2(-.2,.1),Vector2(-.5,0)])
+		var tool:=SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 33:
+			for k in side.size():
+				var run:Vector2=side[mini(k+1,side.size()-1)]-side[maxi(k-1,0)]
+				tool.set_normal(Vector3(0,-run.x,run.y).normalized())
+				tool.set_uv(Vector2(i/16.0-1.0,float(k)/(side.size()-1)))
+				tool.add_vertex(Vector3(i/16.0-1.0,side[k].y,side[k].x))
+		var n:=side.size()
+		for i in 32:
+			for k in n-1:
+				for j in [i*n+k,i*n+k+1,i*n+n+k,i*n+n+k,i*n+k+1,i*n+n+k+1]: tool.add_index(j)
+		curl=tool.commit()
+	var node:=MeshInstance3D.new()
+	node.mesh=curl
+	node.extra_cull_margin=16
+	var paint:=ShaderMaterial.new()
+	paint.shader=preload("res://src/shaders/wave.gdshader")
+	paint.set_shader_parameter("tint",tint)
+	paint.set_shader_parameter("height",0.0)
+	node.material_override=paint
+	game.add_child(node)
+	node.basis=Basis.looking_at(way)
+	return node
 
 func surface(at:Vector3,wave) -> float:
 	var hit:Dictionary=game.player.ray(at+Vector3.UP*7,at+Vector3.DOWN*9,4)
@@ -262,7 +305,7 @@ func play(kind:int,seat:int,a:Vector3,b:Vector3,extra:Array) -> void:
 			holes.append({"node":node,"from":a,"at":b,"time":0.0,"owner":owner})
 			game.sound.at("magic",a,game.player.position,.6)
 		WAVE:
-			waves.append({"from":a,"way":b,"time":0.0,"owner":owner,"tint":game.trails.shade(owner),"y":a.y,"hit":[],"laid":0.0})
+			waves.append({"from":a,"way":b,"time":0.0,"owner":owner,"tint":game.trails.shade(owner),"y":a.y,"hit":[],"laid":0.0,"node":breaker(b,game.trails.shade(owner))})
 			game.sound.at("splash",a,game.player.position,.7)
 		SWAP:
 			for at in [a,b]:

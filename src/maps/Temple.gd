@@ -310,7 +310,7 @@ func listing() -> void:
 		var out := way(i)
 		var side := out.cross(Vector3.UP)
 		var c := out*FAR+Vector3.UP*UP
-		spawns.append_array([c+out*4.0,c-side*10.5-out*2.0,c+side*5.5-out*11.0,out*23.4+side*3.6,way(i,PI*.25)*21.0+way(i,-PI*.25)*3.8])
+		spawns.append_array([c-out*2.0,c-side*10.5-out*2.0,c+side*5.5-out*11.0,out*23.4+side*3.6,way(i,PI*.25)*21.0+way(i,-PI*.25)*3.8])
 		supply_list.append_array([c-out*9.0,way(i,PI*.125)*15.2,out*7.4])
 		orb_list.append_array([c+out*(12.2 if i%2==0 else 8.0),out*15.6])
 		for entry in [[c+side*3.0-out*3.0,4],[c-side*7.5+out*8.0,0 if i%2 else 1],[c+side*13.0-out*8.5,5],[out*17.6-side*4.6,5 if i%2 else 3],[way(i,PI*.25)*23.5+way(i,-PI*.25)*4.6,4 if i%2 else 0]]:

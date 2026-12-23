@@ -795,11 +795,16 @@ func death_camera(dt:float) -> void:
 		return
 	var at := get_global_transform_interpolated().origin
 	var pivot := at+Vector3.UP*0.25
-	var offset := basis*Vector3(0,3.3,3.7)
+	# Keep whoever did it in the background of the shot.
+	var way := basis.z
+	if last_foe!=null and last_foe!=self and last_foe.position.distance_to(at)<40:
+		var gap: Vector3 = (at-last_foe.position).slide(Vector3.UP)
+		if gap.length()>1.5: way = gap.normalized()
+	var offset := way*4.1+Vector3.UP*2.3
 	var hit := ray(pivot+Vector3.UP,pivot+offset,4)
-	var target := pivot+offset if not hit else pivot+Vector3.UP*4.12+basis.z*0.36
+	var target := pivot+offset if not hit else pivot+Vector3.UP*4.12+way*0.36
 	camera.global_position = camera.global_position.lerp(target,1.0-exp(-7*dt))
-	if camera.global_position.distance_to(pivot)>.2: camera.look_at(pivot)
+	if camera.global_position.distance_to(pivot)>.2: camera.look_at(pivot+Vector3.UP*.55-way*.4)
 	camera.fov = lerpf(camera.fov,56.0,1.0-exp(-6*dt))
 
 # The host sends three fighters per datagram. Continuous pose state can lose a
