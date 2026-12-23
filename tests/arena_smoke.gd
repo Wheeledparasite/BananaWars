@@ -74,5 +74,5 @@ func run() -> void:
 	g.hud.choose()
 	g.hud.selected=0
 	g.hud.choose(1)
-	check(g.bot_count>=1 and g.bot_count<=5,"configure lobby")
+	check(g.bot_count>=1 and g.bot_count<=7,"configure lobby")
 	await finish()

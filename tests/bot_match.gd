@@ -11,6 +11,9 @@ func run() -> void:
 	current_scene=g
 	g.auto_save=false
 	g.bot_count=5
+	g.rules=0
+	g.chaos=true
+	g.set_stage(2)
 	g.skill=1
 	g.goal_idx=0
 	g.first_gun=0
@@ -38,9 +41,11 @@ func run() -> void:
 	check(g.mode==g.Mode.RESULTS and g.winner!=null and g.winner.kills==5 and g.standings()[0]==g.winner,"a bot can win a full free-for-all")
 	var kills:=0
 	var deaths:=0
+	var falls:=0
 	for rival in g.fighters:
 		kills+=rival.kills
 		deaths+=rival.deaths
-	print("Time %.2fs   Kills %d   Deaths %d"%[g.age,kills,deaths])
-	check(kills==deaths,"each elimination awards exactly one kill")
+		falls+=rival.falls
+	print("Time %.2fs   Kills %d   Deaths %d   Falls %d"%[g.age,kills,deaths,falls])
+	check(kills+falls==deaths,"every death is either one kill or an unassisted fall")
 	await finish()

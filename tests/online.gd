@@ -18,6 +18,10 @@ func run() -> void:
 	g.auto_save=false
 	g.goal_idx=0
 	g.first_gun=0
+	g.rules=0
+	g.chaos=false
+	g.hat=3 if not hosting else 5
+	g.set_stage(2 if hosting else 0)
 	g.net.nickname="HOST" if hosting else "GUEST"
 	if hosting: check(g.net.host_game(port),"start ENet server")
 	else: check(g.net.join_game("127.0.0.1:"+str(port)),"connect to host")
@@ -38,11 +42,12 @@ func run() -> void:
 	else:
 		while not g.playing() and Time.get_ticks_msec()-start<11500:
 			await physics_frame
-	check(g.playing() and g.fighters.size()==6,"six seats start")
+	check(g.playing() and g.fighters.size()==8,"eight seats start")
 	if failed:
 		await finish()
 		return
-	check(g.fighters[0].brain==null and g.fighters[1].brain==null and g.fighters[2].brain!=null,"four bots fill the vacant seats")
+	check(g.fighters[0].brain==null and g.fighters[1].brain==null and g.fighters[2].brain!=null,"six bots fill the vacant seats")
+	check(g.stage==2 and g.pier.label=="PORT PLÁTANO" and g.fighters[1].rig.hat_id==3 and g.fighters[0].rig.hat_id==5,"map and hats agree")
 	check(g.player.seat==(0 if hosting else 1) and g.player.camera.current,"local seat owns camera")
 	var guest=g.fighters[1]
 	var motion_seen:=false

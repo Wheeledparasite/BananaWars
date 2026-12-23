@@ -1,7 +1,6 @@
 [gd_scene format=3]
 
 [ext_resource path="res://src/World.gd" type="Script" id="1"]
-[ext_resource path="res://scenes/Environment.tscn" type="PackedScene" id="2"]
 [ext_resource path="res://src/Player/BananaPlayer/BananaPlayer.tscn" type="PackedScene" id="3"]
 [ext_resource path="res://src/HUD.gd" type="Script" id="4"]
 [ext_resource path="res://src/Sound.gd" type="Script" id="5"]
@@ -14,11 +13,7 @@ shader = ExtResource("6")
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
 
-[node name="Pier" parent="." instance=ExtResource("2")]
-
 [node name="BananaPlayer" parent="." instance=ExtResource("3")]
-
-[node name="Effects" type="Node3D" parent="."]
 
 [node name="Sound" type="Node" parent="."]
 script = ExtResource("5")

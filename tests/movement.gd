@@ -14,10 +14,11 @@ func run() -> void:
 	check(is_equal_approx(p.running_speed,3.2),"walk")
 	cmd.walk=false
 	await advance(35,cmd)
-	check(p.running_speed>7 and p.running_speed<8 and p.rig.run>.73,"slower animated run")
+	check(p.running_speed>10 and p.running_speed<11.2 and p.rig.run>.73,"fast animated run")
 	cmd.slide=true
 	await advance(13,cmd)
 	check(p.slide_time>0 and p.hitbox.shape.height<1.15,"low slide capsule")
+	check(p.running_speed>11.5,"slide bursts past running speed")
 	await reset_pair()
 	await advance(1,STILL.merged({"jump":true}))
 	await advance(13)
@@ -37,7 +38,7 @@ func run() -> void:
 		var push: Vector3 = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK][stage]
 		p.take_hit(b,1,push,false)
 		var time:float=p.spill_time
-		check(p.stage==stage+1 and time>=1 and p.juice_time>0,"peel and spill %d"%(stage+1))
+		check(p.stage==stage+1 and time>=.85 and time<1.4 and p.juice_time>0,"peel and spill %d"%(stage+1))
 		await advance(18)
 		check(p.rig.blend>.95 and p.rig.limbs.flailing and absf(p.rig.body.basis.y.y)<.85,"torso and feet tumble %d"%(stage+1))
 		check(p.camera.global_basis.y.y>.87,"upright camera %d"%(stage+1))
@@ -62,7 +63,7 @@ func run() -> void:
 	var start:Vector3=p.position
 	var steer:=STILL.merged({"move":Vector2.UP},true)
 	await advance(27,steer)
-	check(p.spill_time>0 and p.position.z<start.z-.16 and absf(p.velocity.z)<4,"weak roll control")
+	check(p.spill_time>0 and p.position.z<start.z-.1 and absf(p.velocity.z)<4.5,"weak roll control")
 	await reset_pair()
 	p.lay_juice()
 	var spill:Vector3=p.position

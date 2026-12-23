@@ -1,9 +1,9 @@
 ## One ENet host owns the round. Peers only submit input for their assigned seat.
 extends Node
 const PORT := 27880
-const MAX_SEATS := 6
-const VERSION := 3
-const FLAGS := ["walk","focus","fire","vault","crouch","jump","slide","swap_shoulder","reload","shoot","grab","grenade","bomb"]
+const MAX_SEATS := 8
+const VERSION := 4
+const FLAGS := ["walk","focus","fire","vault","crouch","jump","slide","swap_shoulder","reload","shoot","grab","grenade","bomb","spell","emote"]
 const HELD := 31
 @onready var game = get_parent()
 var online := false
@@ -25,7 +25,8 @@ var gear_seq := -1
 var input_seq := 0
 var input_stamp := {}
 var roster_dirty:=false
-var saved_settings:=Vector2i(-1,-1)
+const SHARED := ["goal_idx","skill","stage","rules","chaos"]
+var saved_settings:=[]
 
 func _ready() -> void:
 	multiplayer.connected_to_server.connect(connected)
@@ -65,7 +66,7 @@ func host_game(on_port := PORT) -> bool:
 			address=ip
 			if ip.begins_with("192.168."):
 				break
-	members={1:[0,clean(nickname) if clean(nickname)!="" else "CAPTAIN",game.first_gun]}
+	members={1:[0,clean(nickname) if clean(nickname)!="" else "CAPTAIN",game.first_gun,game.hat]}
 	game.hud.room()
 	return true
 
@@ -82,7 +83,7 @@ func join_game(endpoint: String) -> bool:
 		status="INVALID ADDRESS"
 		return false
 	multiplayer.multiplayer_peer=peer
-	saved_settings=Vector2i(game.goal_idx,game.skill)
+	saved_settings=settings()
 	address=server
 	waiting=true
 	connect_time=0
@@ -91,7 +92,7 @@ func join_game(endpoint: String) -> bool:
 
 func connected() -> void:
 	if waiting:
-		register.rpc_id(1,VERSION,clean(nickname),game.first_gun)
+		register.rpc_id(1,VERSION,clean(nickname),game.first_gun,game.hat)
 
 func lost(reason: String) -> void:
 	if not host and (online or waiting):
@@ -103,10 +104,9 @@ func close(reason:="") -> void:
 	waiting=false
 	online=false
 	host=false
-	if saved_settings.x>=0:
-		game.goal_idx=saved_settings.x
-		game.skill=saved_settings.y
-		saved_settings=Vector2i(-1,-1)
+	if saved_settings.size():
+		adopt(saved_settings)
+		saved_settings=[]
 	seat=0
 	stage_id=0
 	members.clear()
@@ -135,13 +135,29 @@ func weapon_at(index: int) -> int:
 			return member[2]
 	return -1
 
+func hat_at(index: int) -> int:
+	for member in members.values():
+		if member[0]==index:
+			return member[3]
+	return 0
+
+func settings() -> Array:
+	return SHARED.map(func(key): return game.get(key))
+
+func adopt(values: Array) -> void:
+	for i in mini(values.size(),SHARED.size()): game.set(SHARED[i],values[i])
+	game.goal_idx=clampi(game.goal_idx,0,game.GOALS.size()-1)
+	game.skill=clampi(game.skill,0,2)
+	game.rules=clampi(game.rules,0,2)
+	if game.mode==game.Mode.TITLE: game.set_stage(game.stage)
+
 func peer_seat(id: int) -> int:
 	if not host or not members.has(id) or id==1:
 		return -1
 	return members[id][0]
 
 @rpc("any_peer","call_remote","reliable")
-func register(version: int,label: String,weapon: int) -> void:
+func register(version: int,label: String,weapon: int,hat := 0) -> void:
 	if not host:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -159,11 +175,11 @@ func register(version: int,label: String,weapon: int) -> void:
 	for m in members.values():
 		if tag==m[1]:
 			tag=tag.left(9)+"_"+str(n+1)
-	members[id]=[n,tag,clampi(weapon,0,game.Guns.NAMES.size()-1)]
+	members[id]=[n,tag,clampi(weapon,0,game.Guns.NAMES.size()-1),clampi(hat,0,game.Hats.NAMES.size()-1)]
 	send_roster()
 	if game.playing():
 		# A late arrival inherits the bot's score and position.
-		start_round.rpc_id(id,stage_id,game.age,game.pier.broken_ids(),game.trails.history(),game.cargo.history())
+		start_round.rpc_id(id,stage_id,game.age,game.pier.broken_ids(),game.trails.history(),game.cargo.history(),game.party.history())
 		for f in game.fighters:
 			for i in f.rig.wounds.size():
 				change.rpc_id(id,stage_id,"wound",[f.seat,f.rig.wounds[i],i])
@@ -179,7 +195,7 @@ func departed(id: int) -> void:
 	members.erase(id)
 	commands.erase(n)
 	input_stamp.erase(n)
-	if game.playing() and game.fighters[n].carrying>=0:
+	if game.playing() and n<game.fighters.size() and game.fighters[n].carrying>=0:
 		game.cargo.drop(game.fighters[n],false)
 	game.sync_names()
 	# Several players can leave within the same network poll.
@@ -195,11 +211,11 @@ func send_roster() -> void:
 		return
 	for id in members:
 		if id!=1:
-			roster.rpc_id(id,members,game.goal_idx,game.skill)
+			roster.rpc_id(id,members,settings())
 	game.sync_names()
 
 @rpc("authority","call_remote","reliable")
-func roster(entries: Dictionary,goal: int,level: int) -> void:
+func roster(entries: Dictionary,shared: Array) -> void:
 	var id:=multiplayer.get_unique_id()
 	if not entries.has(id):
 		return
@@ -208,8 +224,7 @@ func roster(entries: Dictionary,goal: int,level: int) -> void:
 	status=""
 	members=entries
 	seat=members[id][0]
-	game.goal_idx=goal
-	game.skill=level
+	adopt(shared)
 	if game.mode==game.Mode.TITLE:
 		game.hud.room()
 	else:
@@ -225,11 +240,11 @@ func launch() -> void:
 	send_roster()
 	for id in members:
 		if id!=1:
-			start_round.rpc_id(id,stage_id,0.0,[],[],[])
+			start_round.rpc_id(id,stage_id,0.0,[],[],[],[])
 	game.begin()
 
 @rpc("authority","call_remote","reliable")
-func start_round(index: int,age: float,broken: Array,pools: Array,objects: Array) -> void:
+func start_round(index: int,age: float,broken: Array,pools: Array,objects: Array,weather: Array) -> void:
 	if not online:
 		return
 	stage_id=index
@@ -242,6 +257,7 @@ func start_round(index: int,age: float,broken: Array,pools: Array,objects: Array
 		game.pier.remove_cover(idx,false)
 	game.trails.restore(pools)
 	game.cargo.restore(objects)
+	game.party.restore(weather)
 
 func submit(cmd: Dictionary) -> void:
 	frames+=1
@@ -251,9 +267,9 @@ func submit(cmd: Dictionary) -> void:
 			mask |= 1<<bit
 	if (mask & ~HELD) or cmd.has("weapon"):
 		tap.rpc_id(1,stage_id,mask & ~HELD,cmd.get("weapon",-1))
-	if frames%2==0 or mask & ~HELD:
-		input_seq+=1
-		motion.rpc_id(1,stage_id,input_seq,cmd.move,Vector2(cmd.yaw,cmd.pitch),mask & HELD)
+	# One packet per tick, so the host replays exactly what was predicted here.
+	input_seq+=1
+	motion.rpc_id(1,stage_id,input_seq,cmd.move,Vector2(cmd.yaw,cmd.pitch),mask & HELD)
 
 @rpc("any_peer","call_remote","reliable")
 func tap(index:int,mask:int,weapon:int) -> void:
@@ -302,7 +318,7 @@ func publish(force:=false) -> void:
 	var state:=[]
 	for f in game.fighters:
 		state.append(f.pack_state())
-	for i in [0,3]:
+	for i in range(0,state.size(),3):
 		var batch:=state.slice(i,i+3)
 		for id in members:
 			if id!=1:
@@ -339,21 +355,38 @@ func change(index:int,kind:String,data:Array) -> void:
 	if index!=stage_id or not online:
 		return
 	match kind:
-		"slick": game.trails.add_mark(game.fighters[data[0]],data[1],clampf(data[2]-game.age,.01,5.3),data[3])
+		"slick": game.trails.add_mark(game.fighters[data[0]],data[1],clampf(data[2]-game.age,.01,6.5),data[3])
 		"spill": game.fighters[data[0]].rig.trip(data[1],data[2],data[3])
 		"break": game.pier.remove_cover(data[0])
-		"blast": game.cargo.blast_effect(data[0],data[1])
+		"blast": game.cargo.blast_effect(data[0],data[1],data[2])
+		"splash":
+			game.vfx.splash(data[0]+Vector3.UP,game.pier.splash_tint,5.0)
+			game.sound.at("splash",data[0],game.player.position)
 		"crate": game.cargo.read_prop(data)
+		"yank":
+			game.cargo.yank(game.fighters[data[0]],data[1])
+			if data[2]==100+seat: game.event("GRABBED!  MASH JUMP")
 		"item": game.cargo.collected(data[0],data[1])
+		"orb": game.magic.taken(data[0],data[1])
+		"magic": game.magic.play(data[0],data[1],data[2],data[3],data[4])
+		"chaos": game.party.start(data[0],data[1])
+		"calm": game.party.settle()
+		"mark": game.party.mark(data[0])
+		"hot":
+			game.sound.at("zap",game.fighters[data[0]].position,game.player.position,.7)
+			if data[0]==seat: game.announce("YOU HAVE IT!","TOUCH SOMEBODY",Color("ff6a2a"),1.4)
 		"heal": game.fighters[data[0]].rig.heal(data[1])
 		"wound": game.fighters[data[0]].rig.puncture(data[1],data[2])
 		"shot": game.fighters[data[0]].shot_fx(data[1],data[2],data[3],data[4])
 		"out":
 			var victim=game.fighters[data[1]]
-			victim.killer=game.fighters[data[0]].callsign
-			game.feed.append({"a":game.fighters[data[0]],"v":victim,"life":4.6})
-			if game.feed.size()>4: game.feed.pop_front()
-			if data[0]==seat: game.event("PEELED  "+victim.callsign)
+			var attacker=game.fighters[data[0]] if data[0]>=0 else null
+			victim.killer=attacker.callsign if attacker else data[2]
+			victim.fell=data[2]==game.pier.fall_word
+			game.feed.append({"a":attacker,"v":victim,"life":4.6,"how":data[2]})
+			if game.feed.size()>5: game.feed.pop_front()
+			if attacker: game.credit(attacker,victim,data[2],data[3])
+			elif victim==game.player: game.sound.play("lose",1.18)
 		"trip":
 			if data[0]==seat: game.event("TRIPPED  "+game.fighters[data[1]].callsign)
 		"over":

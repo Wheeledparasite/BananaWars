@@ -11,12 +11,15 @@ func run() -> void:
 	g.auto_save=false
 	g.net.nickname="P%d"%self_id
 	g.first_gun=self_id
+	g.rules=0
+	g.chaos=false
+	g.set_stage(2)
 	if hosting:g.net.host_game(port)
 	else:g.net.join_game("127.0.0.1:"+str(port))
 	var start=Time.get_ticks_msec()
-	while g.net.members.size()<6 and Time.get_ticks_msec()-start<18000:
+	while g.net.members.size()<8 and Time.get_ticks_msec()-start<18000:
 		await physics_frame
-	check(g.net.members.size()==6,"six humans connect")
+	check(g.net.members.size()==8,"eight humans connect")
 	if failed:
 		await finish()
 		return
@@ -37,13 +40,13 @@ func run() -> void:
 	while Time.get_ticks_msec()-timer<4400:
 		await physics_frame
 		if (g.net.snapshots>4 or hosting) and not cast:
-			g.player.pending.weapon=idx+4
+			g.player.pending.weapon=(idx+4)%10
 			cast=true
 		var count=0
 		for f in g.fighters:
-			if f.slot==f.seat+4:count+=1
+			if f.slot==(f.seat+4)%10:count+=1
 			if f.brain!=null:human=false
-		switches=switches or count==6
+		switches=switches or count==8
 		if hosting and switches and not start_seen:
 			start_seen=true
 			g.player.spawn_lock=0
@@ -52,7 +55,7 @@ func run() -> void:
 			received=true
 		if switches and received and g.age>1.72:
 			break
-	check(switches,"six weapon choices arrive at all seats")
+	check(switches,"eight weapon choices arrive at all seats")
 	check(human,"all players have human controllers")
 	check(received,"all players see tumble and wound")
 	print("Player ",self_id," seat ",idx," updates ",g.net.snapshots)

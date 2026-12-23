@@ -7,6 +7,7 @@ var g
 var p
 var b
 var failed := 0
+var stage := 2
 
 func check(ok:bool,label:String) -> void:
 	if ok:
@@ -26,6 +27,10 @@ func create_match() -> void:
 	g.first_gun=0
 	g.skill=1
 	g.goal_idx=0
+	g.rules=0
+	g.chaos=false
+	# Positions in these tests refer to the port.
+	g.set_stage(stage)
 	g.begin()
 	p=g.player
 	b=g.fighters[1]
@@ -36,6 +41,9 @@ func reset_pair(weapon:=0) -> void:
 		item.node.queue_free()
 	g.pools.clear()
 	g.shots.clear()
+	for f in [p,b]:
+		f.spell=-1
+		f.spell_roll=0
 	p.spawn(Vector3(0,0,8),weapon)
 	b.spawn(Vector3(1.324,0,1.94),0)
 	p.spawn_lock=0

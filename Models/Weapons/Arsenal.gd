@@ -10,12 +10,12 @@ const POWER := [1,1,3,2,3,1,2,1,3,2]
 const KICK := [.84,2.28,1.67,1.95,.38,.52,2.09,.48,1.96,1.13]
 const SOUNDS := ["rifle","scatter","rocket","rail","slash","rifle","scatter","pop","rocket","rail"]
 const TONE := [1.0,1.0,1.0,1.0,1.0,1.38,1.26,1.47,.77,1.51]
-const SKIN := Color("dda41b")
+const SKIN := Color("f2b01e")
 const GOLD := Color("ffdc30")
-const LIME := Color("949622")
+const LIME := Color("8fae2a")
 const BROWN := Color("472617")
 const BRASS := Color("ae791d")
-const STEEL := Color("35362e")
+const STEEL := Color("4a4f5a")
 const BLACK := Color("241e16")
 const WOOD := Color("874428")
 const IVORY := Color("ffe6a8")
@@ -78,7 +78,28 @@ static func bunch(parent: Node, size: float) -> void:
 		banana(stem,Vector3(0,0.26,-0.05),0.46,-0.12,0.084,SKIN if j%2 else GOLD).rotation.x = 0.66
 	Art.disc(rack,Vector3.UP*0.29,0.13,0.172,BROWN,0.6)
 
+static var moulds := {}
+
+## Each gun is assembled once, folded into five moving pieces and stamped out.
 static func make_gun(parent: Node, slot: int) -> Node3D:
+	if not moulds.has(slot):
+		var root := Node3D.new()
+		var gun := assemble(root,slot)
+		var moving := []
+		for id in ["Action","Magazine","Grip","Bolt"]: moving.append(gun.get_node(id))
+		Art.bake(gun,moving)
+		for piece in moving:
+			if piece.get_child_count(): Art.bake(piece)
+		for node in gun.find_children("*","",true,false): node.owner=gun
+		var mould := PackedScene.new()
+		mould.pack(gun)
+		moulds[slot]=mould
+		root.free()
+	var copy: Node3D = moulds[slot].instantiate()
+	parent.add_child(copy)
+	return copy
+
+static func assemble(parent: Node, slot: int) -> Node3D:
 	var gun := Art.group(parent)
 	gun.name = NAMES[slot]
 	var barrel := Art.group(gun)
@@ -221,8 +242,18 @@ static func make_gun(parent: Node, slot: int) -> Node3D:
 			cut(gun,[Vector2(0.21,0.065),Vector2(0.247,0.111),Vector2(0.49,0.084),Vector2(0.652,0.002),Vector2(0.755,-0.111),Vector2(0.579,-0.008)],0.074,GOLD)
 	if slot in [RIFLE,RAIL]:
 		tube(barrel,Vector3(0,0.078,-reach-0.022),0.097,0.018,BLACK)
+	varnish(gun)
 	Art.group(barrel,Vector3(0,0.08,-reach-0.03)).name = "Muzzle"
 	return gun
+
+## Pick a finish from the paint: steel shines, wood has grain, peel is glossy.
+static func varnish(gun: Node) -> void:
+	for node in gun.find_children("*","MeshInstance3D",true,false):
+		if node.has_meta("kind"): continue
+		var tint: Color = node.get_meta("tint",Color.WHITE)
+		if tint in [STEEL,BLACK,BRASS]: Art.finish(node,Art.METAL)
+		elif tint in [WOOD,BROWN]: Art.finish(node,Art.WOOD)
+		else: Art.finish(node,Art.GLOSS)
 
 static func cycle(gun: Node3D, slot: int, t: float, since_shot: float) -> Vector3:
 	var mag := gun.get_node("Magazine") as Node3D

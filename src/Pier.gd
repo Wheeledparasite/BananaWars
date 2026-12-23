@@ -1,39 +1,20 @@
 ## Port Plátano. Visible cover, rigid collisions and bot routing use the same footprints.
-extends Node3D
-const Art := preload("res://src/Art.gd")
-const Guns := preload("res://Models/Weapons/Arsenal.gd")
-const STEEL := Color("393833")
-const DARK := Color("242423")
-const YELLOW := Color("df9822")
-const LEMON := Color("f4cb4c")
-const WOOD := Color("7a4c32")
-const PLANK := Color("9b663d")
-const SALT := Color("e3c189")
-const BLUE := Color("336168")
-const OXIDE := Color("a64024")
-const LEAF := Color("827428")
-var cover: Array[Rect2] = []
-var scenery: Node3D
-var random := RandomNumberGenerator.new()
-var materials := {}
+extends "res://src/Arena.gd"
 var crane_load: Node3D
-var t := 0.0
-var pieces:=[]
-var lifts:=[]
-var bins:=[]
-var fans:=[]
-var pads:=[]
-const TONNAGE:=20
 
-func _ready() -> void:
-	random.seed = 87
-	scenery = Art.group(self)
+func build() -> void:
+	label="PORT PLÁTANO"
+	tagline="Banana docks at golden hour"
+	mood.merge({"zenith":Color("2a78d6"),"middle":Color("8fd0f0"),"horizon":Color("ffdca6"),"cloud_dim":Color("d3a6b8"),
+		"cloud_lit":Color("fff1dc"),"sun_tint":Color("ffd48a"),"sun_color":Color("ffe0ad"),"sun_angle":Vector3(-34,-39,0),"sun_power":1.5,"fog":Color("f3dcc0")},true)
+	kill_y=-3.0
+	listing()
 	deck()
 	# A broken central lane and two outer flanks. Short stacks are vaultable.
 	container(Vector3(-5.3,0,0.4),false,BLUE,7)
 	container(Vector3(5.3,0,-0.4),false,OXIDE,12)
-	container(Vector3(11.3,0,5.7),true,Color("72703f"),3)
-	container(Vector3(-11.3,0,-5.7),true,Color("856039"),8)
+	container(Vector3(11.3,0,5.7),true,Color("8d5bd1"),3)
+	container(Vector3(-11.3,0,-5.7),true,Color("2fb58a"),8)
 	for sign_x in [-1,1]:
 		crate(Vector3(0.92*sign_x,0,0),false)
 		crate(Vector3(5.4*sign_x,0,8.22*sign_x),false)
@@ -55,54 +36,55 @@ func _ready() -> void:
 	crane(Vector3(-13,0,-46),0.11,true)
 	crane(Vector3(55,0,-14),PI*.7,false)
 	crane(Vector3(-6,0,47),PI*.9,false)
-	batch_scenery()
+	grind()
 
-func solid(pos: Vector3,size: Vector3) -> StaticBody3D:
-	var wall := StaticBody3D.new()
-	wall.collision_layer=4
-	wall.collision_mask=0
-	var hitbox := CollisionShape3D.new()
-	var shape := BoxShape3D.new()
-	shape.size=size
-	hitbox.shape=shape
-	wall.add_child(hitbox)
-	wall.position=pos
-	add_child(wall)
-	return wall
+func listing() -> void:
+	for at in [Vector3(0,0,14.6),Vector3(-14.8,0,-11.4),Vector3(14.6,0,-12.6),Vector3(-17.4,0,6.7),Vector3(16.8,0,7.9),
+		Vector3(0,0,-15.3),Vector3(-10.3,0,14.5),Vector3(10.3,0,14.5),Vector3(18.0,0,-2.6),Vector3(-18,0,-3.7),
+		Vector3(-29,0,16),Vector3(28,0,-14),Vector3(-8,0,-26),Vector3(9,0,26),
+		Vector3(34,0,23),Vector3(-34,0,-23),Vector3(-28,0,0),Vector3(29,0,0)]: spawns.append(at)
+	var goods:=[Vector3(-2,0,12),Vector3(2.87,0,11.1),Vector3(-8.3,0,8),Vector3(8.4,0,-3.3),
+		Vector3(-15.8,0,-1),Vector3(-5.5,0,4.3),Vector3(19,0,15.4),Vector3(21,0,-22.7),
+		Vector3(31,0,-8),Vector3(-14,0,31),Vector3(31,0,18),Vector3(3,0,-29),
+		Vector3(16,0,1.4),Vector3(-4.6,0,18.84),Vector3(47,0,31),Vector3(-41,0,19)]
+	for s in [1,-1]:
+		for i in goods.size(): prop_list.append([goods[i]*s,i%4])
+		for at in [Vector3(9,0,13),Vector3(-9,0,1),Vector3(23,4.36,0),Vector3(35,0,27),
+			Vector3(15,0,-25),Vector3(36,0,-12),Vector3(-16,0,17),Vector3(-2,0,-35)]: supply_list.append(Vector3(at.x*s,at.y,at.z*s))
+		for at in [Vector3(0,0,5.4),Vector3(23,4.36,8),Vector3(31,0,31),Vector3(41,0,-24),Vector3(15,0,-6.6)]: orb_list.append(Vector3(at.x*s,at.y,at.z*s))
+	for at in [Vector3(13,0,2),Vector3(-13,0,-2),Vector3(25,0,28),Vector3(-26,0,-29),Vector3(2,0,31),Vector3(-3,0,-22)]: prop_list.append([at,6])
 
-func block(loc: Vector3,w: float,h: float,d: float) -> Node3D:
-	var rect:=Rect2(loc.x-w*.5,loc.z-d*.5,w,d)
-	if loc.y<1: cover.append(rect)
-	var wall:=solid(loc+Vector3.UP*h*.5,Vector3(w,h,d))
-	var base:=Art.group(scenery,loc)
-	Art.feather(base,Vector3.UP*.018,Vector2(w*1.83,d*2.16),Color("221618c4"))
-	var health:=TONNAGE if h>2.8 else (3 if w<1 else (8 if h>2 else 5))
-	wall.set_meta("panel",pieces.size())
-	base.set_meta("panel",pieces.size())
-	pieces.append({"node":base,"wall":wall,"rect":rect,"hp":health,"max_hp":health,"refs":[],"size":Vector3(w,h,d),"above":loc.y>1})
-	return base
+## Bridge rails, cargo cables and the quayside all work as grind rails.
+func grind() -> void:
+	for s in [-1,1]:
+		for side in [-1,1]:
+			var x: float=23.0*s+2.44*side
+			rail([Vector3(x,.75,21.4),Vector3(x,4.95,10.8),Vector3(x,4.95,0),Vector3(x,4.95,-10.8),Vector3(x,.75,-21.4)],LEMON,Art.GILT)
+		rail([Vector3(-46,1.1,s*38),Vector3(-20,1.1,s*38.6),Vector3(20,1.1,s*38.6),Vector3(46,1.1,s*38)],Color("35c3d6"),Art.GLOSS,false,6.0)
+		rail([Vector3(s*48.5,1.1,-34),Vector3(s*49,1.1,0),Vector3(s*48.5,1.1,34)],Color("ff6f91"),Art.GLOSS,false,6.0)
 
-func worn(root: Node,pos: Vector3,size: Vector3,color: Color,wood := false) -> void:
-	var key := Vector2i(color.to_rgba32(),int(wood))
-	if not materials.has(key):
-		var mat := ShaderMaterial.new()
-		mat.shader=preload("res://src/shaders/Container.gdshader")
-		mat.set_shader_parameter("base",color)
-		mat.set_shader_parameter("wood",wood)
-		materials[key]=mat
-	Art.box(root,pos,size,color).material_override=materials[key]
+func slick_at(body: Object, at: Vector3) -> float:
+	# Spray keeps the outer planks wet.
+	var wet:=.55 if at.y<.4 and (absf(at.x)>47.0 or absf(at.z)>37.0) else 0.0
+	return maxf(wet,super(body,at))
 
 func deck() -> void:
 	solid(Vector3(0,-0.51,0),Vector3(105,1.02,85))
 	for s in [-1,1]:
-		solid(Vector3(0,9,42.5*s),Vector3(105,18,1))
-		solid(Vector3(52.5*s,9,0),Vector3(1,18,85))
-	var sand := Art.box(scenery,Vector3(0,-.22,0),Vector3(30,.44,26),SALT)
+		solid(Vector3(0,.7,42.5*s),Vector3(105,1.5,.5))
+		solid(Vector3(52.5*s,.7,0),Vector3(.5,1.5,85))
 	var mat := ShaderMaterial.new()
 	mat.shader=preload("res://src/shaders/ground.gdshader")
-	sand.material_override=mat
-	var base:=Art.box(scenery,Vector3(0,-.302,0),Vector3(104.04,.598,84.04),SALT)
+	mat.set_shader_parameter("noise",Art.noise())
+	wet_paints.append(mat)
+	var sand := PlaneMesh.new()
+	sand.size=Vector2(104,84)
+	var base := MeshInstance3D.new()
+	base.mesh=sand
 	base.material_override=mat
+	base.position.y=-.004
+	add_child(base)
+	Art.box(scenery,Vector3(0,-.52,0),Vector3(104.04,1.0,84.04),Color("a8764a"))
 	for s in [-1,1]:
 		for i in 11:
 			worn(scenery,Vector3(0,-.13,s*(37.3+.449*i)),Vector3(104.3,.26,.442),PLANK if i%3 else WOOD,true)
@@ -113,33 +95,12 @@ func deck() -> void:
 		for i in 14:
 			worn(scenery,Vector3(s*(15.23+i*.46),-.13,0),Vector3(.449,.26,26),WOOD if i%3 else PLANK,true)
 		for j in 21:
-			Art.box(scenery,Vector3(-15+j*1.5,.008,s*12.72),Vector3(.99,.01,.125),SALT)
+			Art.box(scenery,Vector3(-15+j*1.5,.012,s*12.72),Vector3(.99,.02,.125),SALT)
 		for j in 16:
 			Art.box(scenery,Vector3(s*14.74,.008,-12+j*1.6),Vector3(.125,.01,1.19),SALT)
 		for j in [-1,1]:
 			Art.box(scenery,Vector3(s*8.39,.008,j*3.8),Vector3(4.69,.008,.065),SALT)
 			Art.box(scenery,Vector3(s*6.07,.008,j*4.5),Vector3(.064,.008,1.37),SALT)
-	for lane in [-5,4]:
-		for z in [-.66,.66]:
-			var x: float = float(lane)+z
-			for i in 34:
-				Art.box(scenery,Vector3(x+sin(i*.32)*.33,.006,-12+i*.717),Vector3(.22,.008,.164),Color("6c4a354a")).rotation.y=.43
-
-func badge(root: Node3D, at: Vector3, size: float) -> void:
-	var label := Art.group(root,at)
-	label.scale=Vector3.ONE*size
-	# Two printed fingers on a skewed packing stamp.
-	label.rotation.z = -0.08
-	Art.box(label,Vector3.ZERO,Vector3(.94,.592,.035),DARK)
-	Art.box(label,Vector3(0,-.22,.024),Vector3(.82,.032,.017),SALT)
-	for j in 2:
-		var tip:=Vector3(.157,.127,.035)
-		for i in 7:
-			var t:=float(i+1)/7
-			var end:=Vector3(.157-(.525-j*.26)*t+j*.16*sin(PI*t),.125-.09*t-(.175+j*.044)*sin(PI*t),.035)
-			Art.beam(label,tip,end,.028+sin(PI*t)*.082,LEMON if j else YELLOW)
-			tip=end
-	Art.beam(label,Vector3(.161,.132,.04),Vector3(.182,.228,.04),.065,LEMON)
 
 func crate(pos: Vector3,tall: bool) -> void:
 	var base:=block(pos,1.61,2.56 if tall else 1.28,1.61)
@@ -150,7 +111,7 @@ func crate(pos: Vector3,tall: bool) -> void:
 			var face:=Art.group(box)
 			face.rotation.y=k*PI/2
 			for j in 4:
-				worn(face,Vector3(0,(j-1.5)*.255,.754),Vector3(1.39,.229,.059),PLANK if j%2 else Color("b47e44"),true)
+				worn(face,Vector3(0,(j-1.5)*.255,.754),Vector3(1.39,.229,.059),PLANK if j%2 else Color("e0a565"),true)
 			for s in [-1,1]:
 				Art.box(face,Vector3(.703*s,0,.738),Vector3(.168,1.243,.12),WOOD)
 				Art.box(face,Vector3(0,.556*s,.762),Vector3(1.555,.144,.109),PLANK)
@@ -196,7 +157,7 @@ func container(pos: Vector3,across: bool,color: Color,index: int) -> void:
 
 func barrel(pos: Vector3) -> void:
 	var drum:=block(pos,.98,1.37,.98)
-	Art.disc(drum,Vector3.UP*.686,.98,1.344,BLUE)
+	Art.finish(Art.disc(drum,Vector3.UP*.686,.98,1.344,BLUE),Art.METAL)
 	for y in [0.064,.415,.949,1.331]:
 		Art.disc(drum,Vector3.UP*y,1.013,.072,STEEL)
 	Art.disc(drum,Vector3.UP*.681,.994,.439,YELLOW)
@@ -225,9 +186,8 @@ func wharf(edge: Node3D,w: int,d: int,index: int) -> void:
 				var leaf:=Art.group(shrub)
 				leaf.rotation.y=j*2.4
 				leaf.rotation.z=.58+j%3*.33
-				var mesh=Art.shapes["frond"+str(j%3)]
-				var piece:=Art.part(leaf,mesh,Vector3(.0,.3,0),Vector3(.64,.55,.72),LEAF if j%2 else Color("566629"))
-				piece.material_override.cull_mode=BaseMaterial3D.CULL_DISABLED
+				var mesh=frond(j%3)
+				Art.part(leaf,mesh,Vector3(.0,.3,0),Vector3(.64,.55,.72),LEAF if j%2 else Color("3f9a34")).set_meta("leaf",true)
 	for x in [-9.0,7.0]:
 		var mast:=Vector3(x,0,-d-1.3)
 		Art.disc(edge,mast+Vector3.UP*3.106,.208,6.212,WOOD)
@@ -289,138 +249,26 @@ func crane(loc: Vector3,angle: float,loaded: bool) -> void:
 		for i in [-1,1]:
 			Art.beam(load_root,Vector3.ZERO,Vector3(i*.44,-1,0),.09,DARK)
 		Guns.bunch(Art.group(load_root,Vector3.DOWN*2.527),5.2)
+		Art.bake(load_root)
 	else:
 		worn(load_root,Vector3.DOWN*1.37,Vector3(3.62,2.071,1.963),OXIDE)
 		badge(load_root,Vector3(0,-1.37,1.01),1.9)
 
-func palm(parent: Node, pos: Vector3, h: float) -> void:
-	var tree := Art.group(parent,pos)
-	tree.rotation.y = random.randf_range(0,TAU)
-	var top := Vector3.ZERO
-	for i in 9:
-		var base := top
-		top += Vector3(0.26-0.06*i,h/9,0)
-		var log_part := Art.disc(tree,(base+top)*0.5,0.65-0.029*i,base.distance_to(top)+0.047,PLANK if i%2 else WOOD,0.865)
-		log_part.quaternion = Quaternion(Vector3.UP,base.direction_to(top))
-	for i in 15:
-		var leaf := Art.group(tree,top)
-		leaf.rotation.y = i*2.4
-		leaf.rotation.z = 0.12 + i%3*0.31
-		var mesh_key := "frond"+str(i%3)
-		if not Art.shapes.has(mesh_key):
-			var rows := []
-			for j in 9:
-				var t := j/8.0
-				var r := 0.01+sin(PI*t)*(.71 if j%3 else .43)
-				var p := Vector3(4.08*t,2.61*t-4.19*t*t,0)
-				rows.append([p+Vector3(0,-0.32*r,r),p,p+Vector3(0,-0.32*r,-r)])
-			Art.shapes[mesh_key] = Art.surface(rows)
-		var part := Art.part(leaf,Art.shapes[mesh_key], Vector3.ZERO,Vector3.ONE*(1.0-0.083*(i%3)),[Color("4e5726"),LEAF,Color("ab922d")][i%3])
-		part.material_override.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for i in 3:
-		Art.oval(tree, top+Vector3(cos(i*2),-0.7,sin(i*2))*0.487,Vector3.ONE*0.664, Color("863d21"))
-
 func shoreline() -> void:
-	var water:=Art.disc(scenery,Vector3(0,-1.44,0),285,.26,BLUE,1.0,true)
-	var mat:=ShaderMaterial.new()
-	mat.shader=preload("res://src/shaders/lagoon.gdshader")
-	water.material_override=mat
-	for i in 24:
-		var base:=Art.group(scenery)
-		base.rotation.y=i*TAU/24
-		for j in 5:
-			var h:=random.randf_range(2.4,21.9)
-			var distance:=random.randf_range(82,107)
-			var rock:=Art.disc(base,Vector3(j*3.7-7,0,-distance),random.randf_range(12,21),h*1.72,Color("554855") if j%2 else Color("443941"),random.randf_range(.17,.84))
-			rock.rotation.z=random.randf_range(-.28,.28)
-
-func batch_scenery() -> void:
-	var batches := {}
-	for part: MeshInstance3D in scenery.find_children("*","MeshInstance3D",true,false):
-		var key := Vector2i(part.mesh.get_instance_id(), part.material_override.get_instance_id())
-		if not batches.has(key):
-			batches[key] = []
-		batches[key].append(part)
-	for parts in batches.values():
-		if parts.size() < 3:
-			continue
-		var multi := MultiMesh.new()
-		multi.transform_format = MultiMesh.TRANSFORM_3D
-		multi.mesh = parts[0].mesh
-		multi.instance_count = parts.size()
-		var node := MultiMeshInstance3D.new()
-		node.material_override = parts[0].material_override
-		node.cast_shadow = parts[0].cast_shadow
-		for i in parts.size():
-			var xf:Transform3D=parts[i].global_transform
-			multi.set_instance_transform(i,xf)
-			var parent:Node=parts[i].get_parent()
-			while parent!=scenery:
-				if parent.has_meta("panel"):
-					pieces[parent.get_meta("panel")].refs.append([multi,i,xf])
-					break
-				parent=parent.get_parent()
-			parts[i].queue_free()
-		node.multimesh = multi
-		add_child(node)
-
-func _process(dt: float) -> void:
-	t += dt
-	crane_load.rotation.z = .105*sin(1.33*t)
-	crane_load.rotation.y = .52*sin(.843*t)
-
-func reset_cover() -> void:
-	for crate_info in pieces:
-		if crate_info.hp<=0:
-			crate_info.node.show()
-			crate_info.wall.collision_layer=4
-			if not crate_info.above: cover.append(crate_info.rect)
-			for ref in crate_info.refs:
-				ref[0].set_instance_transform(ref[1],ref[2])
-			get_parent().nav_dirty=true
-		crate_info.hp=crate_info.max_hp
-
-func broken_ids() -> Array:
-	var indices:=[]
-	for i in pieces.size():
-		if pieces[i].hp<=0: indices.append(i)
-	return indices
-
-func damage(index:int,power:int) -> bool:
-	var piece=pieces[index]
-	if piece.hp<=0: return false
-	if power<piece.hp:
-		piece.hp-=power
-		return false
-	remove_cover(index)
-	get_parent().net.broadcast("break",[index])
-	return true
-
-func remove_cover(index:int,effects:=true) -> void:
-	var piece=pieces[index]
-	if piece.hp<=0: return
-	piece.hp=0
-	piece.node.hide()
-	piece.wall.collision_layer=0
-	cover.erase(piece.rect)
-	get_parent().nav_dirty=true
-	# Individual instances can be removed without unbatching the rest of the port.
-	var gone:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*.001),Vector3.DOWN*30)
-	for ref in piece.refs:
-		ref[0].set_instance_transform(ref[1],gone)
-	if effects:
-		var base:Vector3=piece.wall.position
-		var metal:bool=piece.max_hp>=TONNAGE
-		for i in 11:
-			var fragment:=Art.box(get_parent().fx,base,Vector3(.14,.13,randf_range(.28,1.11)),STEEL if metal else (PLANK if i%2 else WOOD))
-			var out:=Vector3(randf_range(-2.6,2.6),randf_range(1,3),randf_range(-2.6,2.6))
-			var track:=fragment.create_tween().set_parallel()
-			track.tween_property(fragment,"rotation",out*2.7,.74)
-			track.tween_property(fragment,"position",base+out*.52,.27).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-			track.tween_property(fragment,"position",Vector3(base.x+out.x,.09,base.z+out.z),.47).set_delay(.27).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-			track.tween_property(fragment,"scale",Vector3.ONE*.001,.3).set_delay(1.52)
-			track.chain().tween_callback(fragment.queue_free)
-		get_parent().dust(base,Vector3.UP,8)
+	water(620,-1.25,Color("0a6fb0"),Color("2fd0cf"))
+	# Green islets with sandy skirts break up the horizon.
+	for i in 17:
+		var way:=Vector2.from_angle(i*TAU/17.0+random.randf_range(-.12,.12))*random.randf_range(105,190)
+		var at:=Vector3(way.x,-1.6,way.y)
+		var size:=random.randf_range(9,24)
+		var high:=size*random.randf_range(.5,1.35)
+		Art.turned(scenery,[Vector2(size*1.35,0),Vector2(size*1.1,.9),Vector2(size*.9,1.3),Vector2(0,1.4)],Color("ffe6b3"),Art.STONE,20).position=at
+		var hill:=Art.turned(scenery,[Vector2(size*.92,0),Vector2(size*.86,high*.35),Vector2(size*.6,high*.72),Vector2(size*.32,high*.94),Vector2(0,high)],Color("4fa53d").lerp(Color("2f8a62"),random.randf()),Art.GRASS,14)
+		hill.position=at+Vector3.UP*.8
+		hill.rotation.y=random.randf()*TAU
+		if i%2==0:
+			for j in 3: palm(scenery,at+Vector3(cos(j*2.1)*size,.9,sin(j*2.1)*size),random.randf_range(5,9))
+	clouds(15,150,250,34,75,Color("fff4e2"))
 
 func districts() -> void:
 	# Two freight bridges, fruit market, cannery, dry docks and tank farm.
@@ -443,6 +291,7 @@ func districts() -> void:
 			for j in 3:
 				Art.box(rotor,Vector3.ZERO,Vector3(.229,2.27,.09),SALT).rotation.z=j*PI/3
 			Guns.tube(rotor,Vector3.ZERO,.45,.26,YELLOW)
+			Art.bake(rotor)
 		Art.beam(scenery,Vector3(39*s,2.94,-26*s),Vector3(45*s,2.94,-26*s),.298,OXIDE)
 		bridge(s,hue)
 		for p in [Vector3(37,0,6),Vector3(36,0,-21),Vector3(19,0,30),Vector3(-12,0,23),Vector3(-23,0,-14)]:
@@ -465,10 +314,11 @@ func districts() -> void:
 			bollard(Vector3(48*s,0,z))
 		booster(Vector3(0,.04,20*s),Vector3(0,0,1.0*s))
 		booster(Vector3(32*s,.04,-9*s),Vector3(-s,0,0))
+		booster(Vector3(43*s,.04,-2*s),Vector3(0,0,1.0*s))
 		lift(Vector3(27.23*s,0,9*s))
 		for lane in [19,29,39]:
 			for i in 12:
-				Art.box(scenery,Vector3(s*lane,.011,-34+i*6),Vector3(.12,.015,2.81),Color("ccad6b"))
+				Art.box(scenery,Vector3(s*lane,.011,-34+i*6),Vector3(.12,.015,2.81),Color("fff3d8"))
 	for i in 3:
 		market(Vector3(-37+7*i,0,27),i)
 		market(Vector3(28+7*i,0,23),i+1)
@@ -495,10 +345,6 @@ func districts() -> void:
 			Art.box(sign_board,Vector3(x,0,0),Vector3(.17,2.67,.55),SALT)
 		for j in [-1,0,1]:
 			Art.box(sign_board,Vector3(j*3.87,1.42,.42),Vector3(.87,.14,.47),LEMON,true)
-
-func pillar(center:Vector3,size:Vector3) -> void:
-	solid(center,size)
-	cover.append(Rect2(center.x-size.x*.5,center.z-size.z*.5,size.x,size.z))
 
 func bridge(s:int,hue:Color) -> void:
 	var x:=23.0*s
@@ -586,10 +432,19 @@ func lift(at:Vector3) -> void:
 	Art.box(carrier,Vector3.ZERO,box.shape.size,STEEL)
 	for i in 7:
 		Art.box(carrier,Vector3(.46*(i-3),.15,0),Vector3(.19,.02,3.91),YELLOW)
+	Art.bake(carrier)
 	lifts.append([carrier,at])
 	carrier.position=at-Vector3.UP*.14
 
+func area_name(at: Vector3) -> String:
+	if at.z>20: return "MARKET"
+	if at.z< -20: return "REFINERY"
+	if absf(at.x)>19: return "EAST DOCK" if at.x>0 else "WEST DOCK"
+	return "CENTRAL PIER"
+
 func advance(age:float) -> void:
+	crane_load.rotation.z = .105*sin(1.33*age)
+	crane_load.rotation.y = .52*sin(.843*age)
 	for rotor in fans:
 		rotor.rotation.z=age*4
 	for carriage in bins:
@@ -600,15 +455,6 @@ func advance(age:float) -> void:
 	for pair in lifts:
 		var h:=smoothstep(.12,.88,.5-.5*cos(age*1.13))
 		pair[0].position=pair[1]+Vector3.UP*(4.36*h-.14)
-
-func booster(at:Vector3,dir:Vector3) -> void:
-	var pad:=Art.group(scenery,at)
-	pad.rotation.y=atan2(-dir.x,-dir.z)
-	Art.box(pad,Vector3.ZERO,Vector3(3.26,.08,4.04),DARK)
-	for i in [-1,0,1]:
-		for s in [-1,1]:
-			Art.beam(pad,Vector3(0,.07,i*1.16-.41),Vector3(s*1.33,.07,i*1.16+.38),.162,Color("ffe43a"),true)
-	pads.append([at,dir])
 
 func conveyor(side:int) -> void:
 	var z:=side*27.91
@@ -636,6 +482,7 @@ func conveyor(side:int) -> void:
 		else:
 			Art.box(carriage,Vector3(0,-1.97,0),Vector3(2.63,.139,1.37),WOOD)
 			Guns.bunch(Art.group(carriage,Vector3(0,-2.91,0)),3.24)
+		Art.bake(carriage)
 
 func forklift(at:Vector3,side:int) -> void:
 	var base:=block(at,2.41,2.52,3.59)

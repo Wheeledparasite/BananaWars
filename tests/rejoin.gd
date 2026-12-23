@@ -16,6 +16,9 @@ func run() -> void:
 	current_scene=g
 	g.auto_save=false
 	g.goal_idx=0
+	g.rules=0
+	g.chaos=false
+	g.set_stage(2)
 	var start:=Time.get_ticks_msec()
 	if host:
 		g.net.host_game(port)

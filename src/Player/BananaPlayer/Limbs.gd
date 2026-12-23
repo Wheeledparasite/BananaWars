@@ -23,32 +23,64 @@ var lag := 0.0
 var plant_amount := 0.0
 var plant_point := Vector3.ZERO
 
+var accent := RED
+
 func _ready() -> void:
+	build()
+
+## Every rigid piece is one mesh. The accent is painted in, so a new colour
+## means a new (cached) bake.
+func build() -> void:
+	for old in legs+arms+feet+palms: old.free()
+	for list in [legs,arms,feet,palms]: list.clear()
+	var tag := accent.to_html(false)
 	for side in [-1,1]:
-		legs.append(make_joint(true))
-		arms.append(make_joint(false))
+		legs.append(make_joint(true,tag))
+		arms.append(make_joint(false,tag))
 		feet.append(make_shoe(side))
 		palms.append(make_glove(side))
+		Art.bake(feet[-1],[],"shoe%d%s"%[side,tag])
+		Art.bake(palms[-1],[],"glove%d%s"%[side,tag])
 
-func make_joint(leg: bool) -> Node3D:
+func make_joint(leg: bool, tag: String) -> Node3D:
 	var joint := Art.group(self)
-	var upper := Art.disc(joint,Vector3.ZERO,1,1,CLOTH if leg else INK,0.84)
+	var upper := Art.group(joint)
 	upper.name = "Upper"
-	Art.disc(upper,Vector3(0,0.21,0),0.964,0.13,INK if leg else RED)
-	var lower := Art.disc(joint,Vector3.ZERO,1,1,INK,0.83)
+	Art.disc(upper,Vector3.ZERO,1,1,CLOTH if leg else INK,0.84)
+	Art.disc(upper,Vector3(0,0.21,0),0.964,0.13,INK if leg else accent)
+	var lower := Art.group(joint)
 	lower.name = "Lower"
+	Art.disc(lower,Vector3.ZERO,1,1,INK,0.83)
 	Art.disc(lower,Vector3(0,0.26,0),0.951,0.19,TRIM)
-	Art.disc(lower,Vector3(0,0.38,0),0.904,0.077,LACE if leg else RED)
-	var socket := Art.oval(joint,Vector3.ZERO,Vector3.ONE*(0.148 if leg else 0.113),CLOTH)
+	Art.disc(lower,Vector3(0,0.38,0),0.904,0.077,LACE if leg else accent)
+	var socket := Art.group(joint)
 	socket.name = "Socket"
+	Art.oval(socket,Vector3.ZERO,Vector3.ONE*(0.148 if leg else 0.113),CLOTH)
+	Art.bake(upper,[],"upper%s%s"%[leg,tag])
+	Art.bake(lower,[],"lower%s%s"%[leg,tag])
+	Art.bake(socket,[],"socket%s"%leg)
 	if not leg:
-		Art.oval(joint,Vector3.ZERO,Vector3.ONE*0.162,CLOTH).name = "Shoulder"
+		var shoulder := Art.group(joint)
+		shoulder.name = "Shoulder"
+		Art.oval(shoulder,Vector3.ZERO,Vector3.ONE*0.162,CLOTH)
+		Art.bake(shoulder,[],"shoulder")
 	return joint
 
 func set_accent(color: Color) -> void:
-	for part in find_children("*","MeshInstance3D",true,false):
-		if part.material_override == Art.paint(RED):
-			part.material_override = Art.paint(color)
+	if color==accent: return
+	accent = color
+	build()
+
+## Free arms for emotes. Targets are in the player's local space.
+func reach(torso: Node3D, left: Vector3, right: Vector3) -> void:
+	for i in 2:
+		var side := i*2-1
+		var start := torso.transform*Vector3(side*0.249,1.441,0.055)
+		var at: Vector3 = start+((left if i==0 else right)-start).limit_length(1.0)
+		palms[i].position = at
+		palms[i].basis = Basis(Vector3.RIGHT,(at-start).y*.8)
+		arms[i].get_node("Shoulder").position = start
+		solve(arms[i],start,at,Vector3(side*1.2,-.4,.5),0.508,0.112)
 
 func make_glove(side: int) -> Node3D:
 	var hand := Art.group(self)
@@ -58,14 +90,14 @@ func make_glove(side: int) -> Node3D:
 	Art.oval(hand,Vector3(-side*0.068,0.079,-0.03),Vector3(0.1,0.126,0.154),TRIM)
 	for i in 4:
 		Art.bevel(hand,Vector3(-side*0.038,0.074-i*0.046,-0.091),Vector3(0.176-i*0.008,0.049,0.105),SOLE)
-	Art.box(hand,Vector3(side*0.107,0.035,0.024),Vector3(0.016,0.041,0.088),RED)
+	Art.box(hand,Vector3(side*0.107,0.035,0.024),Vector3(0.016,0.041,0.088),accent)
 	return hand
 
 func make_shoe(side: int) -> Node3D:
 	var shoe := Art.group(self)
-	Art.oval(shoe,Vector3(0,-0.016,-0.05),Vector3(0.296,0.253,0.507),RED)
-	Art.bevel(shoe,Vector3(0,0.025,0.034),Vector3(0.277,0.267,0.251),RED)
-	Art.disc(shoe,Vector3(0,0.13,0.023),0.248,0.089,RED,0.89)
+	Art.oval(shoe,Vector3(0,-0.016,-0.05),Vector3(0.296,0.253,0.507),accent)
+	Art.bevel(shoe,Vector3(0,0.025,0.034),Vector3(0.277,0.267,0.251),accent)
+	Art.disc(shoe,Vector3(0,0.13,0.023),0.248,0.089,accent,0.89)
 	Art.oval(shoe,Vector3(0,-0.038,-0.189),Vector3(0.304,0.196,0.259),SOLE)
 	Art.bevel(shoe,Vector3(0,-0.091,-0.068),Vector3(0.30,0.09,0.495),SOLE)
 	Art.bevel(shoe,Vector3(0,-0.144,-0.068),Vector3(0.302,0.035,0.488),INK)

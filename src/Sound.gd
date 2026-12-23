@@ -6,7 +6,9 @@ const MIX := {
 	"hit": -11.5, "crit": -10.0, "hurt": -7.0, "pop": -8.0, "thump": -7.5,
 	"boom": -6.0, "clear": -10.0, "lose": -10.0,
 	"step": -18.5, "slide": -11.0, "land": -13.0, "skid": -8.0,
-	"unlatch": -11.0, "mag": -9.0, "rack": -10.0
+	"unlatch": -11.0, "mag": -9.0, "rack": -10.0,
+	"zap": -9.0, "thunder": -4.0, "whoosh": -9.5, "splash": -7.5, "boing": -9.0, "smash": -7.0,
+	"bonk": -7.0, "quack": -10.0, "honk": -12.0, "magic": -10.0, "fanfare": -10.0, "tick": -13.0, "grind": -15.0
 }
 var muted := false:
 	set(value):
@@ -21,7 +23,7 @@ var channel := 0
 func _ready() -> void:
 	for clip in MIX:
 		clips[clip] = load("res://sounds/arcade/"+clip+".wav")
-	for i in 22:
+	for i in 32:
 		var voice := AudioStreamPlayer.new()
 		add_child(voice)
 		players.append(voice)

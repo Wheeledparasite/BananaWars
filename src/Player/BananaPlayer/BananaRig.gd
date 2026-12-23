@@ -4,6 +4,7 @@
 extends Node3D
 const Art := preload("res://src/Art.gd")
 const Arsenal := preload("res://Models/Weapons/Arsenal.gd")
+const Hats := preload("res://src/Hats.gd")
 const SOURCE := preload("res://src/Player/BananaPlayer/BananaMan 2.0.obj")
 const SKIN := preload("res://src/Player/BananaPlayer/BananaMan 2.0 skin.png")
 const RED := Color("d52d1b")
@@ -42,6 +43,11 @@ var roll := Basis.IDENTITY
 var spin := Vector3.ZERO
 var blend := 0.0
 var tilt_axis := Vector3.RIGHT
+var head: Node3D
+var hat: Node3D
+var hat_id := -1
+var accent := RED
+var charge := 0.0
 
 static func source_mesh() -> ArrayMesh:
 	if tagged:
@@ -62,8 +68,11 @@ static func source_mesh() -> ArrayMesh:
 			for k in 3:
 				tags[indices[j+k]] = Color.RED
 	arrays[Mesh.ARRAY_COLOR] = tags
-	tagged = ArrayMesh.new()
-	tagged.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	# Full detail up close. Distant bananas and shadows use lighter versions.
+	var levels := ImporterMesh.new()
+	levels.add_surface(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	levels.generate_lods(25.0,60.0,[])
+	tagged = levels.get_mesh()
 	return tagged
 
 func _ready() -> void:
@@ -87,6 +96,8 @@ func _ready() -> void:
 			Art.oval(leak,Vector3.ZERO,Vector3(.054,.095,.054),Art.GOLD,true)
 		Art.oval(leak,Vector3.ZERO,Vector3(.048,.18,.048),Art.GOLD,true)
 		leaks.append(leak)
+	head = Art.group(body,Vector3(0,2.36,-.165))
+	head.rotation.x = -.13
 	flattened = Art.group(self)
 	flattened.hide()
 	Art.oval(flattened,Vector3(0,0.101,0),Vector3(0.674,0.187,0.71),Color("e3ac20"))
@@ -113,8 +124,70 @@ func _ready() -> void:
 	reset(0)
 
 func set_accent(color: Color) -> void:
+	accent = color
 	limbs.set_accent(color)
 	paint.set_shader_parameter("team",color)
+	if hat_id>0:
+		var id := hat_id
+		hat_id = -1
+		wear(id)
+
+func wear(id: int) -> void:
+	id = clampi(id,0,Hats.NAMES.size()-1)
+	if id==hat_id: return
+	hat_id = id
+	if hat: hat.free()
+	hat = Hats.make(head,id,accent)
+	paint.set_shader_parameter("hatted",id not in [0,7])
+
+## Halfway between the gloves, in world space. Lightning starts here.
+func palms_at() -> Vector3:
+	return (limbs.palms[0].global_position+limbs.palms[1].global_position)*.5
+
+## Static crawls over a banana that is grabbing, grabbed or enchanted.
+func aura(on: bool, color: Color, dt: float) -> void:
+	charge = move_toward(charge,1.0 if on else 0.0,dt*5.0)
+	paint.set_shader_parameter("charge",charge)
+	paint.set_shader_parameter("spark",color)
+
+## Victory dances, also bound to the emote key.
+func celebrate(dt: float, dance: int) -> void:
+	clock += dt
+	expression(clock)
+	var beat := clock*TAU*1.9
+	var hop := absf(sin(beat*.5))
+	var at := Vector3.UP
+	var left: Vector3
+	var right: Vector3
+	match dance:
+		0:
+			# Two-foot hop, fists pumping overhead.
+			body.position = Vector3(0,.16*hop,0)
+			body.rotation = Vector3(-.12+.1*hop,.22*sin(beat*.5),.09*sin(beat*.5))
+			left = Vector3(-.55,2.05+.3*sin(beat),-.15)
+			right = Vector3(.55,2.05-.3*sin(beat),-.15)
+		1:
+			# Helicopter spin.
+			body.position = Vector3(0,.1+.05*hop,0)
+			body.rotation = Vector3(.16*sin(clock*3.0),clock*9.0,.16*cos(clock*3.0))
+			left = Vector3(-1.1,1.55,0).rotated(Vector3.UP,clock*9.0)
+			right = Vector3(1.1,1.55,0).rotated(Vector3.UP,clock*9.0)
+		_:
+			# The peel floss.
+			var sway := sin(beat*.5)
+			body.position = Vector3(.17*sway,.03*hop,0)
+			body.rotation = Vector3(0,.12*sway,-.26*sway)
+			left = Vector3(-.75*sway-.2,1.0,-.35*signf(cos(beat*.5)))
+			right = Vector3(-.75*sway+.2,1.0,-.35*signf(cos(beat*.5)))
+	at = HIP+body.position
+	limbs.gait(dt,at,Vector3.FORWARD,clock*1.9,.42 if dance!=1 else .1,0,0,0,0,Vector3.BACK,0)
+	limbs.reach(body,left,right)
+	hands.position = Vector3(0,-9,0)
+	if hat: twirl(dt,6.0)
+
+func twirl(dt: float, speed: float) -> void:
+	var spinner := hat.get_node_or_null("Spinner") as Node3D
+	if spinner: spinner.rotate_y(dt*speed)
 
 func reset(index: int) -> void:
 	visible = true
@@ -122,6 +195,7 @@ func reset(index: int) -> void:
 	paint.set_shader_parameter("holes",0)
 	for leak in leaks: leak.hide()
 	flattened.hide()
+	limbs.show()
 	original.show()
 	body.show()
 	limbs.show()
@@ -202,6 +276,7 @@ func expression(t: float) -> void:
 func showcase(dt: float) -> void:
 	clock += dt
 	expression(clock)
+	if hat: twirl(dt,5.0)
 	var sway := sin(clock*2.5)
 	body.position = Vector3(0,0.014*sway,0)
 	body.rotation = Vector3(0.026,0.033*sin(clock*1.17),-0.038)
@@ -245,6 +320,7 @@ func ragdoll(p, dt: float) -> void:
 func update_pose(p,dt: float) -> void:
 	clock += dt
 	expression(clock+p.seat*.761)
+	if hat: twirl(dt,4.0+p.velocity.length()*2.5)
 	var local: Vector3 = p.basis.inverse()*p.velocity
 	var speed := local.slide(Vector3.UP).length()
 	var grounded: bool = p.ground_contact if p.replica else p.is_on_floor()
@@ -257,7 +333,7 @@ func update_pose(p,dt: float) -> void:
 	drive = lerpf(drive,walking,1-exp(-23*dt))
 	run = lerpf(run,smoothstep(3.0,7.5,speed),1-exp(-13*dt))
 	air = lerpf(air,0.0 if grounded else 1.0,1-exp(-20*dt))
-	slide = lerpf(slide,float(p.slide_time>0),1-exp(-19*dt))
+	slide = lerpf(slide,.46 if p.rail>=0 else float(p.slide_time>0),1-exp(-19*dt))
 	var target: float = p.stage*0.2
 	if not is_equal_approx(peel,target):
 		reshape(move_toward(peel,target,dt*1.09))
@@ -352,7 +428,10 @@ func weapon_pose(p,dt: float,hip: Vector3,swish: float,bob: float,tilt: float) -
 	hands.basis = hands.basis*Basis.from_euler(Vector3(pitch,yaw,bank)*free)
 	grip_target = Arsenal.cycle(guns[slot],slot,t,p.since_shot)
 	if p.carrying>=0:
-		var box:Vector3=to_local(p.game.cargo.props[p.carrying].node.global_position)
+		# The load floats on lightning, so the gloves only have to look the part.
+		var load_at:Vector3=p.game.fighters[p.carrying-100].center() if p.carrying>=100 else p.game.cargo.props[p.carrying].node.global_position
+		var chest:=Vector3(0,1.32,0)
+		var box:Vector3=chest+(to_local(load_at)-chest).limit_length(.82)
 		hands.basis=Basis.IDENTITY
 		var hand:float=signf(p.side)
 		hands.position=box+Vector3(hand*.34,-.054,.329)
@@ -370,6 +449,10 @@ func fit_camera(p, close: bool) -> void:
 	var changed := close != close_up
 	if changed:
 		close_up = close
+		# In close-up the gun is locked to the camera, which moves every frame.
+		var mode := Node.PHYSICS_INTERPOLATION_MODE_OFF if close else Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+		hands.physics_interpolation_mode = mode
+		for palm in limbs.palms: palm.physics_interpolation_mode = mode
 		body.visible = not close
 		for i in 2:
 			limbs.arms[i].visible = not close
@@ -388,7 +471,8 @@ func fit_camera(p, close: bool) -> void:
 		offset.z += kick*0.118
 		var pitch := 0.052 + kick*0.088 - swap*0.51 + reload_motion*0.24
 		var rotation_offset := Vector3(pitch,0.12*lean,hands.rotation.z)
-		hands.global_transform = p.camera.global_transform*Transform3D(Basis.from_euler(rotation_offset),offset)
+		var view: Transform3D = p.camera.global_transform*Transform3D(Basis.from_euler(rotation_offset),offset)
+		hands.transform = get_global_transform_interpolated().affine_inverse()*view
 		if p.spill_time > 0 and p.reload_time <= 0 and slot != Arsenal.KNIFE:
 			aim_weapon(p)
 		if slot == Arsenal.KNIFE:
@@ -408,6 +492,7 @@ func collapse(dt: float) -> void:
 	flattened.show()
 	flattened.scale = Vector3.ONE*minf(1.0,0.42+death_pose*2.7)
 	flattened.rotation.y = death_pose*TAU*1.17
+	charge = 0
 
 # Project hits from the broad physics capsule onto the curved OBJ surface.
 # The mark is stored in undeformed mesh coordinates, so it rotates with the peel.

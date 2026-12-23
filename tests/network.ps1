@@ -5,9 +5,9 @@ $root = Split-Path -Parent $PSScriptRoot
 $directory = Join-Path ([IO.Path]::GetTempPath()) ('bananawars-test-' + [Guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $directory | Out-Null
 Write-Host "Logs in $directory"
-foreach ($suite in @('online','rejoin','six_seats')) {
+foreach ($suite in @('online','rejoin','eight_seats')) {
     $port = Get-Random -Minimum 28000 -Maximum 39500
-    $roles = if ($suite -eq 'six_seats') { 0..5 } else { 'host','client' }
+    $roles = if ($suite -eq 'eight_seats') { 0..7 } else { 'host','client' }
     $processes = @()
     try {
         foreach ($role in $roles) {
