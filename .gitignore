@@ -4,3 +4,4 @@
 export.cfg
 build/
 *.tmp
+__pycache__/

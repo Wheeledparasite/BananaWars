@@ -69,14 +69,14 @@ func _physics_process(dt: float) -> void:
 		prompt = game.cargo.nearby(player) if player.alive() and player.carrying<0 and player.spill_time<=0 else -1
 
 func choices() -> Array:
-	if page==Page.NETWORK: return ["CALLSIGN","HOST LOBBY","ADDRESS","JOIN LOBBY","BACK"]
+	if page==Page.NETWORK: return ["CALLSIGN","HOST ROOM","INTERNET PLAY","ROOM CODE","JOIN ROOM","BACK"]
 	if page==Page.ROOM:
-		return ["START MATCH","MAP","MODE","SCORE LIMIT","CHAOS EVENTS","BOT SKILL","COPY LAN IP","LEAVE"] if game.net.host else ["LEAVE"]
+		return ["START MATCH","MAP","MODE","SCORE LIMIT","CHAOS EVENTS","BOT SKILL","COPY ROOM CODE","LEAVE"] if game.net.host else ["LEAVE"]
 	if page == Page.SETUP:
 		return ["BOTS","BOT SKILL","MAP","MODE","SCORE LIMIT","CHAOS EVENTS","HAT","STARTING WEAPON","PLAY","BACK"]
 	if page == Page.SETTINGS:
 		return ["VOLUME","MUSIC","MOUSE SPEED","INVERT Y","FULLSCREEN","GRAPHICS","SCREEN SHAKE","RETRO FILTER","VOICE CHAT","BACK"]
-	if game.menu_open: return ["RESUME","SETTINGS","LEAVE"]
+	if game.menu_open: return ["RESUME","SETTINGS","COPY ROOM CODE","LEAVE"] if game.net.rooms.code!="" else ["RESUME","SETTINGS","LEAVE"]
 	if game.mode == game.Mode.PAUSE:
 		return ["RESUME","SETTINGS","RESTART MATCH","MAIN MENU"]
 	if game.mode == game.Mode.RESULTS:
@@ -87,7 +87,8 @@ func choices() -> Array:
 func value(label: String) -> String:
 	match label:
 		"CALLSIGN":return game.net.nickname if game.net.nickname!="" else "AUTO"
-		"ADDRESS":return endpoint if endpoint!="" else "ENTER IP"
+		"ROOM CODE":return endpoint if endpoint!="" else "TYPE OR PASTE"
+		"INTERNET PLAY": return "ON" if game.internet else "OFF"
 		"BOTS": return str(game.bot_count)
 		"BOT SKILL": return ["MILD","REGULAR","BRUTAL"][game.skill]
 		"MAP": return game.STAGE_NAMES[game.stage]
@@ -143,23 +144,25 @@ func choose(direction := 0) -> void:
 			game.net.status=""
 			page=Page.NETWORK
 			selected=1
-		"CALLSIGN","ADDRESS":
+		"CALLSIGN","ROOM CODE":
 			edit=action
 			draft=game.net.nickname if edit=="CALLSIGN" else endpoint
 			overwrite=true
-		"HOST LOBBY": game.net.host_game()
-		"JOIN LOBBY":
+		"HOST ROOM": game.net.host_game(game.net.PORT,true)
+		"INTERNET PLAY": game.internet=not game.internet
+		"JOIN ROOM":
 			if endpoint.is_empty():
-				selected=2
+				selected=3
 				draft=""
-				edit="ADDRESS"
+				edit="ROOM CODE"
 			else:
 				game.net.join_game(endpoint)
 		"START MATCH":game.net.launch()
 		"LOBBY":game.return_to_room()
-		"COPY LAN IP":
-			DisplayServer.clipboard_set(game.net.address+":"+str(game.net.port))
-			game.net.status="LAN ADDRESS COPIED"
+		"COPY ROOM CODE":
+			if game.net.rooms.code!="":
+				DisplayServer.clipboard_set(game.net.rooms.pretty(game.net.rooms.code))
+				game.net.status="CODE COPIED / SEND IT TO YOUR FRIENDS"
 		"LEAVE":
 			game.net.close()
 			return
@@ -213,8 +216,10 @@ func edit_text(ev:InputEvent) -> void:
 		edit=""
 		return
 	if ev.keycode in [KEY_ENTER,KEY_KP_ENTER,KEY_TAB]:
+		var join: bool = edit=="ROOM CODE" and ev.keycode!=KEY_TAB
 		finish_edit()
 		selected+=1
+		if join and endpoint!="": choose()
 		return
 	if ev.keycode==KEY_BACKSPACE:
 		draft="" if overwrite else draft.left(-1)
@@ -232,7 +237,7 @@ func edit_text(ev:InputEvent) -> void:
 		if edit=="CALLSIGN" or c.to_lower() in "0123456789abcdefghijklmnopqrstuvwxyz.-:":
 			if overwrite: draft=""
 			overwrite=false
-			draft+=c
+			draft+=c if edit=="CALLSIGN" else c.to_upper()
 	draft=draft.left(12 if edit=="CALLSIGN" else 64)
 
 func finish_edit() -> void:
@@ -407,7 +412,7 @@ func list_rows(start:Vector2,w:float,spacing:float,font_size:int,big:=false) -> 
 		if big: loud(labels[i],x+(6 if hot else 0),y,font_size,color)
 		else: text(labels[i],x,y,font_size,color)
 		if val.is_empty(): continue
-		if labels[i] in ["ADDRESS","CALLSIGN"]:
+		if labels[i] in ["ROOM CODE","CALLSIGN"]:
 			if edit==labels[i]:
 				val=draft+("|" if sin(time*10)>0 else " ")
 			text(val.right(28),rect.end.x-22,y,18,color,1)
@@ -436,6 +441,7 @@ func panel() -> void:
 		text(game.party.brief(),wide-44,tall-48,17,PAPER,1,6)
 	elif page==Page.HOME:
 		controls()
+		if game.net.rooms.code!="": code_card(Rect2(44,136+48*choices().size()+18,468,140))
 
 func controls() -> void:
 	var rect:=Rect2(wide-508,92,464,536)
@@ -481,7 +487,7 @@ func lobby() -> void:
 	var net=game.net
 	fade(Rect2(0,0,650,tall),Color("2a1450fa"),Color("2a1450ea"))
 	fade(Rect2(650,0,wide-650,tall),Color("2a1450ea"),Color("2a145088"))
-	loud("HOST LOBBY" if net.host else ("IN LOBBY" if waiting_room else "MULTIPLAYER"),58,84,56,PAPER)
+	loud("YOUR ROOM" if net.host else ("IN LOBBY" if waiting_room else "MULTIPLAYER"),58,84,56,PAPER)
 	list_rows(Vector2(44,140),580,52,21)
 	if net.status!="": text(net.status,62,582,18,GOLD)
 	var foot:=tall-34
@@ -501,25 +507,42 @@ func lobby() -> void:
 		for i in net.MAX_SEATS:
 			var tag:String=net.name_at(i)
 			var role:="BOT" if tag=="" else ("HOST" if i==0 else "PLAYER")
-			var cy: float=y+92+42*i
+			var cy: float=y+86+37*i
 			card(Rect2(left,cy-13,10,26),game.COLORS[i],4)
 			text(game.NAMES[i] if tag=="" else tag,left+26,cy,20,PAPER if tag!="" else DIM)
 			if net.hat_at(i)>0: text(Hats.NAMES[net.hat_at(i)],left+226,cy,13,DIM)
 			if i==net.seat: text("YOU",right-92,cy,14,GOLD,1)
 			if game.voice.is_speaking(i): text(")))",right-124,cy,16,MINT,1)
 			text(role,right,cy,15,DIM,1)
-		text(game.pier.label+"   /   "+game.party.TITLES[game.rules],left,y+446,18,PAPER)
-		text(("SHARE     " if net.host else "HOST     ")+net.address.left(26)+" : "+str(net.port),left,y+482,19,GOLD)
-		text("Empty seats play as bots. Hold V to talk." if net.host else "Waiting for the host. Hold V to talk.",left,y+520,17,DIM)
+		text(game.pier.label+"   /   "+game.party.TITLES[game.rules],left,y+384,17,PAPER)
+		text("Bots fill the rest. V talks." if net.host else "Waiting for the host.",right,y+384,14,DIM,1)
+		code_card(Rect2(left-8,y+410,rect.size.x-44,140))
 	else:
 		loud("PLAY WITH FRIENDS",left,y+50,30,GOLD)
 		text("HOST",left,y+110,22,PAPER)
-		text("Pick a callsign and open an eight-seat lobby.",left,y+142,17,DIM)
-		text("Send your address to your friends.",left,y+168,17,DIM)
+		text("Open a room and send your friends the code.",left,y+142,17,DIM)
+		text("Up to eight bananas. Bots fill every empty seat.",left,y+168,17,DIM)
 		text("JOIN",left,y+230,22,PAPER)
-		text("Enter the host's IP, then choose Join Lobby.",left,y+262,17,DIM)
-		text("Across the internet the host must be reachable.",left,y+288,17,DIM)
-		text("UDP %d     bots fill every empty seat"%net.PORT,left,y+512,17,GOLD)
+		text("Type or paste the code and press Enter.",left,y+262,17,DIM)
+		text("An IP address works too.",left,y+288,17,DIM)
+		text("INTERNET PLAY",left,y+350,22,PAPER)
+		var how:=["The room server connects you. Nobody sees your IP.",""] if net.rooms.relay!="" else ["Your router is asked to open a port while you host.","It closes again when you leave."]
+		if not game.internet: how=["Off. Only friends on the same Wi-Fi can join you.",""]
+		for i in 2: text(how[i],left,y+382+26*i,17,DIM)
+
+## The one thing on this screen that has to be readable from across the room.
+func code_card(rect: Rect2) -> void:
+	var rooms=game.net.rooms
+	card(rect,Color("1b1030"),18,GOLD if rooms.code!="" else DIM,2)
+	var x:=rect.position.x+22
+	var y:=rect.position.y
+	text("ROOM CODE",x,y+24,15,DIM)
+	var plain: String=game.net.address+":"+str(game.net.port)
+	if game.net.host: text(plain,rect.end.x-22,y+24,14,DIM,1)
+	if rooms.code!="": loud(rooms.pretty(rooms.code),rect.get_center().x,y+68,60 if rooms.code.length()==5 else 50,GOLD,.5)
+	elif rooms.reach==rooms.LOOKING: loud(".".repeat(1+int(time*3)%3),rect.get_center().x,y+62,56,DIM,.5)
+	else: loud(plain,rect.get_center().x,y+68,32,GOLD,.5)
+	text(rooms.note,rect.get_center().x,y+116,15,MINT if rooms.reach in [rooms.RELAY,rooms.DIRECT] else PAPER,.5)
 
 # --------------------------------------------------------------------- match
 

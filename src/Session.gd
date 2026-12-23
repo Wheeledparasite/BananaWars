@@ -2,7 +2,7 @@
 extends Node
 const PORT := 27880
 const MAX_SEATS := 8
-const VERSION := 4
+const VERSION := 5
 const FLAGS := ["walk","focus","fire","vault","crouch","jump","slide","swap_shoulder","reload","shoot","grab","grenade","bomb","spell","emote"]
 const HELD := 31
 @onready var game = get_parent()
@@ -27,8 +27,10 @@ var input_stamp := {}
 var roster_dirty:=false
 const SHARED := ["goal_idx","skill","stage","rules","chaos"]
 var saved_settings:=[]
+var rooms = preload("res://src/Rooms.gd").new(self)
 
 func _ready() -> void:
+	add_child(rooms)
 	multiplayer.connected_to_server.connect(connected)
 	multiplayer.connection_failed.connect(lost.bind("NO REPLY FROM HOST"))
 	multiplayer.server_disconnected.connect(lost.bind("HOST DISCONNECTED"))
@@ -38,7 +40,7 @@ func _process(dt: float) -> void:
 	if waiting:
 		connect_time += dt
 		if connect_time > 10.0:
-			lost("CONNECTION TIMED OUT")
+			lost("CONNECTION TIMED OUT" if not rooms.seeking else "NO ANSWER / ASK FOR A NEW CODE")
 
 func clean(value: String) -> String:
 	var label := ""
@@ -47,13 +49,15 @@ func clean(value: String) -> String:
 			label += c
 	return label.strip_edges()
 
-func host_game(on_port := PORT) -> bool:
+## With `share` the room gets a code that friends can type in.
+func host_game(on_port := PORT, share := false) -> bool:
 	if online or waiting:
 		return false
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_server(on_port,MAX_SEATS-1)!=OK:
 		status="COULD NOT OPEN UDP PORT %d"%on_port
 		return false
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	port=on_port
 	multiplayer.server_relay=false
 	multiplayer.multiplayer_peer=peer
@@ -67,27 +71,36 @@ func host_game(on_port := PORT) -> bool:
 			if ip.begins_with("192.168."):
 				break
 	members={1:[0,clean(nickname) if clean(nickname)!="" else "CAPTAIN",game.first_gun,game.hat]}
+	if share: rooms.open()
 	game.hud.room()
 	return true
 
 func join_game(endpoint: String) -> bool:
 	if online or waiting:
 		return false
+	if rooms.is_code(endpoint):
+		rooms.seek(endpoint)
+		return waiting
 	var server := endpoint.get_slice(":",0).strip_edges()
-	port=PORT if not ":" in endpoint else endpoint.get_slice(":",1).to_int()
-	if server.is_empty() or port<1 or port>65535 or endpoint.count(":")>1:
-		status="ENTER HOST IP OR IP:PORT"
+	var gate := PORT if not ":" in endpoint else endpoint.get_slice(":",1).to_int()
+	if server.is_empty() or gate<1 or gate>65535 or endpoint.count(":")>1:
+		status="ENTER A ROOM CODE OR IP:PORT"
 		return false
+	return dial(server,gate)
+
+func dial(server: String, gate: int) -> bool:
+	port=gate
 	var peer:=ENetMultiplayerPeer.new()
 	if peer.create_client(server,port)!=OK:
 		status="INVALID ADDRESS"
 		return false
+	peer.host.compress(ENetConnection.COMPRESS_RANGE_CODER)
 	multiplayer.multiplayer_peer=peer
 	saved_settings=settings()
 	address=server
 	waiting=true
 	connect_time=0
-	status="CONNECTING..."
+	status="CONNECTING..." if not rooms.seeking else "JOINING "+rooms.pretty(rooms.code)
 	return true
 
 func connected() -> void:
@@ -116,6 +129,7 @@ func close(reason:="") -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer=OfflineMultiplayerPeer.new()
+	rooms.shut()
 	if was_match:
 		game.reset(true)
 	else:

@@ -1,6 +1,6 @@
 # Banana Wars
 
-Slip. Grab. Zap. Throw your friends. **Banana Wars** is a fast physics brawler for one to eight bananas. Slide down syrup, bowl people over, yank cargo out of the air with lightning, cast spells and hurl a downed rival off the map. Host a room, join a friend by address, or play against bots.
+Slip. Grab. Zap. Throw your friends. **Banana Wars** is a fast physics brawler for one to eight bananas. Slide down syrup, bowl people over, yank cargo out of the air with lightning, cast spells and hurl a downed rival off the map. Host a room, join a friend with a room code, or play against bots.
 
 ## Play
 
@@ -16,17 +16,53 @@ Run `build/BananaWars.exe` with the Windows build, or import `project.godot` int
 
 With **chaos events** on, the match changes the rules every so often: moon gravity, a juice flood, giant bananas, a fruit storm, turbo or a thunderstorm.
 
-## Start a match with friends
+## Play with friends
 
-Use the same build on every computer. The host plays in the match and keeps the game open.
+Everybody needs the same version of the game. The host plays in the match and keeps the game open.
 
-1. On the title screen, pick your weapon and hat. Select **Multiplayer**. Optionally enter a callsign and press Enter.
-2. The host selects **Host Lobby**, sets the map, mode, score limit, chaos events and bot skill, and shares the address. **Copy LAN IP** copies the local address and UDP port. If multiple network adapters are active, check that the address belongs to the network you share with your friends.
-3. Each guest selects **Multiplayer → Address**, types or pastes the host address, presses Enter, and selects **Join Lobby**. A bare address uses port 27880. To test on a single PC use `127.0.0.1`.
-4. The host selects **Start Match**. Bots take every vacant seat. Guests who join during play take over a bot's position and score. A departing guest leaves a bot behind.
-5. At the final scoreboard the host can select **Lobby** to keep the group together for another round. Esc opens a local menu during multiplayer. Other players keep moving. Closing the host ends the session.
+1. Select **Multiplayer → Host Room**. A **room code** appears. **Copy Room Code** puts it on the clipboard.
+2. Send the code to your friends. They select **Multiplayer → Room Code**, type or paste it, and press Enter.
+3. Select **Start Match**. Bots take every empty seat. Friends who join late take over a bot's position and score, and the code stays on the pause screen for them.
+4. At the final scoreboard the host can select **Lobby** to keep the group together. Closing the host's game ends the session.
 
-This build uses [Godot's ENet multiplayer](https://docs.godotengine.org/en/stable/tutorials/networking/high_level_multiplayer.html) over **UDP 27880**. For different networks, use a shared virtual LAN or a host address reachable from outside the host's network. The LAN address is for peers on that network. A router or firewall may block direct incoming internet connections. No relay, matchmaking service, password, or host migration is provided. Use a trusted group. The game does not configure your router or firewall.
+The game tries the same Wi-Fi first, whatever the code looks like. For friends elsewhere there are two routes.
+
+| Code | Route | Needs |
+| --- | --- | --- |
+| `KRTZM` | Through your room server. Players never see each other's IP. | A room server, set up once by whoever ships the game. See below. |
+| `DTZC-4442` | Straight to the host. The game asks the host's router to open a UDP port with UPnP, and closes it when the host leaves. | A router that allows UPnP and an internet provider that gives the host a public address. The code contains the host's IP, so share it only with friends. |
+
+If neither route is available the lobby says so and gives a five-letter code that works on the same Wi-Fi. Turn **Internet Play** off to keep a room on your own network and leave the router alone. An IP address or `IP:port` also works in the code box. Rooms use UDP 27880, and UDP 27881-27884 to find each other on Wi-Fi. There is no password, kicking or host migration.
+
+### Run a room server
+
+`server/relay.py` hands out codes and passes packets between players. The match still runs on the host's computer. It needs Python 3.8 or newer and a machine with a public address, such as a small rented Linux server.
+
+1. Copy `server/relay.py` to the machine and allow **TCP 27890** and **UDP 27900-28411** through its firewall.
+2. Start it. To keep it running after a restart, put it in a service such as `/etc/systemd/system/bananawars.service`, then run `systemctl enable --now bananawars`:
+
+   ```ini
+   [Unit]
+   After=network-online.target
+
+   [Service]
+   ExecStart=/usr/bin/python3 -u /opt/bananawars/relay.py
+   Restart=always
+   DynamicUser=yes
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+3. Put its address in `project.godot` and export the game again. Every copy of that build then gives out five-letter codes.
+
+   ```ini
+   [banana_wars]
+
+   room_server="rooms.example.com"
+   ```
+
+To try a server without exporting, start the game with `-- --room-server=ADDRESS`. In testing a guest used about 56 KB/s, so a full room moves roughly 1.4 GB an hour in each direction. If the server goes down, new hosts fall back to the other routes. Guests who were connected through it lose their connection.
 
 ## Controls
 
@@ -120,6 +156,7 @@ The host simulates the fighters, bot decisions, collisions, explosives, peel dam
 | --- | --- |
 | `scenes/Main.tscn`, `src/World.gd` | Match state, roster, spawns, scores, projectiles and juice |
 | `src/Session.gd` | ENet lobby, roster, peer assignment, round messages and replication |
+| `src/Rooms.gd`, `server/relay.py` | Room codes, finding hosts, router ports and the room server |
 | `src/Cargo.gd`, `src/Trails.gd` | Rigid body props, grabbing and throwing, blasts, supplies and juice |
 | `src/Magic.gd`, `src/Party.gd` | Spells and orbs, modes and chaos events |
 | `src/Voice.gd`, `src/Hats.gd` | Proximity voice chat and hats |
@@ -142,9 +179,11 @@ godot --headless --fixed-fps 90 --script res://tests/bot_match.gd
 godot --headless --fixed-fps 90 --script res://tests/harbor.gd
 godot --headless --fixed-fps 90 --script res://tests/maps.gd
 godot --headless --fixed-fps 90 --script res://tests/chaos.gd
+godot --headless --fixed-fps 90 --script res://tests/rooms.gd
+python3 -m unittest server/test_relay.py
 ```
 
-On Windows, `./tests/network.ps1 -Godot 'path/to/godot_console.exe'` starts separate headless host and client processes, checks a live join and rematch, then tests all eight seats over loopback. The script prints the directory holding the logs.
+On Windows, `./tests/network.ps1 -Godot 'path/to/godot_console.exe'` starts separate headless host and client processes, checks a live join and rematch, joins a room by its code, then tests all eight seats over loopback. The script prints the directory holding the logs.
 
 For a Windows build, install the matching export templates and use the **Windows Desktop** preset. It embeds the game in a single x86-64 executable. The original 2D minigame remains available separately in the editor. Open `scenes/2D_MiniGame.tscn` and press F6.
 

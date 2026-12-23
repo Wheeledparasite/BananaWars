@@ -64,7 +64,8 @@ var rules := 0
 var chaos := true
 var hat := 0
 var chat := true
-var options := ["sensitivity","invert","muted","master","music","quality","retro","shaking","fullscreen","bot_count","skill","goal_idx","first_gun","stage","rules","chaos","hat","chat"]
+var internet := true
+var options := ["sensitivity","invert","muted","master","music","quality","retro","shaking","fullscreen","bot_count","skill","goal_idx","first_gun","stage","rules","chaos","hat","chat","internet"]
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
